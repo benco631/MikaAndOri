@@ -13,6 +13,7 @@ export function NavLinks({ simulator }: { simulator: boolean }) {
     { href: "/import", label: "ייבוא אורחים", icon: "📥" },
     ...(simulator ? [{ href: "/simulator", label: "סימולטור וואטסאפ", icon: "🧪" }] : []),
     { href: "/settings", label: "הגדרות", icon: "⚙️" },
+    { href: "/setup", label: "חיבור וואטסאפ", icon: "🔌" },
     { href: "/activity", label: "יומן ותור", icon: "📜" },
   ];
   return (

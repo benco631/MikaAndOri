@@ -42,7 +42,7 @@ test("guest table search and invitation", async ({ page }) => {
   await page.getByLabel("חיפוש").fill("יוסי");
   await expect(table).not.toContainText("דנה כהן");
   await page.getByLabel("חיפוש").fill("");
-  await page.getByLabel("בחירת דנה כהן").check();
+  await table.getByLabel("בחירת דנה כהן").check();
   page.once("dialog", (d) => d.accept());
   await page.getByTestId("send-invites").click();
   await expect(page.getByText("נכנסו לתור: 1")).toBeVisible();
@@ -135,4 +135,24 @@ test("exports download as Excel and CSV", async ({ page }) => {
   expect(xlsx.suggestedFilename()).toMatch(/\.xlsx$/);
   const [csv] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "⬇️ CSV" }).click()]);
   expect(csv.suggestedFilename()).toMatch(/\.csv$/);
+});
+
+test("setup wizard: checklist, safe test mode and a simulated test message", async ({ page }) => {
+  await login(page);
+  await page.getByRole("link", { name: "חיבור וואטסאפ" }).first().click();
+  await expect(page.getByRole("heading", { name: "חיבור מספר וואטסאפ עסקי" })).toBeVisible();
+  await expect(page.getByTestId("setup-checks")).toContainText("מזהה מספר טלפון");
+  await expect(page.getByTestId("check-connection")).toBeDisabled(); // simulator mode: nothing to check
+  await page.getByTestId("test-recipients").fill("050-765-4321");
+  await page.getByTestId("save-test-mode").click();
+  await expect(page.getByText("נשמר. מצב בדיקה פעיל.")).toBeVisible();
+  await page.getByTestId("send-test-message").click();
+  await expect(page.getByText("הודעת בדיקה נשלחה לסימולטור")).toBeVisible();
+  // Turning test mode off needs the typed phrase
+  await page.getByRole("button", { name: "כיבוי מצב בדיקה (שליחה לכולם)" }).click();
+  const confirm = page.getByRole("dialog").getByRole("button", { name: "כיבוי מצב בדיקה" });
+  await expect(confirm).toBeDisabled();
+  await page.getByRole("dialog").getByRole("textbox").fill("הפעלה מלאה");
+  await confirm.click();
+  await expect(page.getByText("מצב בדיקה כובה")).toBeVisible();
 });

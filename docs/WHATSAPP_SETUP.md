@@ -12,11 +12,22 @@ deliberately set `WHATSAPP_LIVE_SEND_APPROVED=yes`, nothing is sent.
    * Copy the **Phone number ID** → `WHATSAPP_PHONE_NUMBER_ID`.
 4. Create a **permanent access token**: Business Settings → Users → **System users** → add an admin system user → *Generate token* for your app with permissions `whatsapp_business_messaging` and `whatsapp_business_management` → `WHATSAPP_ACCESS_TOKEN`.
 5. App Settings → Basic → **App secret** → `WHATSAPP_APP_SECRET` (used to verify webhook signatures).
+6. Optional: the **WhatsApp Business Account ID** (WhatsApp Manager → account overview) → `WHATSAPP_BUSINESS_ACCOUNT_ID`. The setup page uses it to show template approval status.
+7. Keep `WHATSAPP_API_VERSION=v25.0` (supported until 2028-07-29). v23.0, the previous default, expires 2027-10-08.
+
+The app refuses to start in cloud mode while `WHATSAPP_APP_SECRET` or `WHATSAPP_VERIFY_TOKEN` still hold the development placeholders.
 
 ## 2. Message templates
 
 Invitations and reminders reach guests who haven't written to you in the last 24 hours, so they **must** be approved templates.
-In WhatsApp Manager → **Message templates** → create the two templates below (category **Utility**, language **Hebrew `he`**).
+In WhatsApp Manager → **Message templates** → create the two templates below (language **Hebrew `he`**).
+
+> **Category: expect Marketing.** Meta approves a template as *Utility* only if it is non-promotional **and** tied to something the recipient asked for or a transaction. A wedding invitation the guest did not request will most likely be approved (or re-categorised) as **Marketing**. In practice that means:
+> * marketing per-message rates (Israel has its own rate card line);
+> * Meta may withhold a marketing message to a person who receives many of them (error **131049**). The app marks the guest for attention; try again after 24 hours;
+> * a guest can turn off marketing messages from businesses (error **131050**). Call them instead.
+>
+> Submitting as Utility is fine. If Meta disagrees, the template is approved as Marketing.
 The names and language must match the Settings page (`wedding_invitation`, `wedding_reminder`, `he`).
 
 ### `wedding_invitation`
@@ -71,18 +82,33 @@ WhatsApp requires that people agree to receive messages from you. In this app:
 * Invitations and reminders go **only** to guests with consent `GRANTED`.
 * A guest who writes "הסירו אותי" / "STOP" is marked `OPTED_OUT`. They get one acknowledgement and are never messaged again.
 
-## 5. Going live (explicit approval)
+## 5. Going live: the setup page (🔌 חיבור וואטסאפ)
 
-1. Start with `WHATSAPP_MODE=cloud` and leave `WHATSAPP_LIVE_SEND_APPROVED` **empty**. The UI shows a yellow warning banner and every send is refused.
-2. Add yourself as a guest with your own number and consent.
-3. Set `WHATSAPP_LIVE_SEND_APPROVED=yes` and restart the web and worker.
-4. Invite **only yourself** first. The app asks you to type `שלח 1` to confirm. Check the template, the image, the buttons, and the full conversation.
-5. Lower the daily message limit in Settings for the first real batch, then raise it.
+The setup page walks through four steps and shows the status of each one:
+
+1. **פרטי חיבור.** A checklist of every `.env` value, the webhook URL to paste into Meta, whether the worker is running, and the time of the last signed webhook from Meta.
+2. **בדיקת חיבור.** Read-only `GET` calls to the Graph API. They return the phone number, verified name, quality rating, and (with `WHATSAPP_BUSINESS_ACCOUNT_ID`) template status and category. No message is sent and nothing is billed.
+3. **מצב בדיקה (safe test mode).** On by default. In cloud mode, messages go **only** to the numbers on the test list (up to 10). Everyone else is skipped, even if you select all guests and click send. From this card you can send a **test message**: the real invitation template with sample data, to one test number. It requires `WHATSAPP_LIVE_SEND_APPROVED=yes` and typing `שלח בדיקה`.
+4. **Go-live checklist.** Turning test mode off requires typing `הפעלה מלאה`.
+
+Recommended order:
+
+1. Set `WHATSAPP_MODE=cloud` and leave `WHATSAPP_LIVE_SEND_APPROVED` **empty**. Restart, then run the connection check.
+2. Send a message from your phone to the business number. The page should show "webhook התקבל".
+3. Add your number to the test list, and add yourself as a guest with consent.
+4. Set `WHATSAPP_LIVE_SEND_APPROVED=yes` and restart. Send the test message, then invite yourself (type `שלח 1`) and go through the whole conversation.
+5. Turn off test mode. Invite a small group first, then everyone.
+
+Messages created while in simulator mode are stamped and **never** sent after switching to cloud mode. Stale simulator data cannot leak to real guests.
 
 To stop everything at any time: click the pause button at the top of the dashboard, or set `WHATSAPP_LIVE_SEND_APPROVED=` and restart.
 
-## Limits to know
+## Limits and pricing to know (Meta documentation, reviewed December 2026)
 
-* New WhatsApp business numbers start with a limited number of unique recipients per 24h (messaging tier). It grows with quality. Keep `dailyMessageLimit` below your tier.
+* **Messaging limit:** a new business portfolio can message **250 unique people per 24h** outside the customer service window. The limit is shared by all numbers in the portfolio and rises (2,000 → 10,000 → …) with verification and good quality. The default `dailyMessageLimit` is therefore **250**. With 300 guests, the last invitations go out automatically the next day. Raise the limit only after Meta raises yours.
+* **Pricing is per delivered message** (since July 2025): marketing, utility and authentication templates are charged by category and country.
+* **Since 1 October 2026**, replies inside the 24h service window are free only for the first **1,000 per month per number**. Utility templates inside the window are charged too. The separate `dailyReplyLimit` (default 400 per day) caps conversation replies. Invitations and replies have separate budgets, so a busy invitation day never leaves a guest mid-conversation without an answer.
+* Delivery failures show a Hebrew explanation on the guest page: 131026 not on WhatsApp, 131047 outside the 24h window, 132001 template not approved, 190 token expired, and others.
+* Sending is **at-most-once**. If the app crashes or times out during the API call, it never resends blindly. The message is marked "לא ידוע אם הגיעה" for you to check.
 * Free-form replies are allowed only within 24 hours of the guest's last message. The app enforces this.
 * Reply buttons: at most 3, with titles up to 20 characters (the app trims them).

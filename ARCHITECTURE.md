@@ -24,7 +24,7 @@
 
 * **Web**: Next.js 16 App Router. Server components read the DB directly. Client components call the admin JSON APIs.
 * **Worker**: a separate Node process (`src/worker/index.ts`). Any number of workers can run safely.
-* **Queue**: the `Job` table. Jobs survive restarts and are claimed with `SKIP LOCKED`. Failed jobs retry with exponential backoff (5s·2ⁿ, up to 1h) and become `DEAD` after `maxAttempts`. `DeferError` postpones a job without using an attempt (pause, budget). Jobs stuck in `RUNNING` after a crash are recovered at worker start.
+* **Queue**: the `Job` table. Jobs survive restarts and are claimed with `SKIP LOCKED`. Failed jobs retry with exponential backoff (5s·2ⁿ, up to 1h) and become `DEAD` after `maxAttempts`. `DeferError` postpones a job without using an attempt (pause, budget). Jobs stuck in `RUNNING` for 10 minutes (crashed worker) are recovered by the worker's once-a-minute maintenance. Maintenance also deletes finished jobs after 7 days and webhook dedupe keys after 30 days, and writes a heartbeat to `SystemState` for the setup page.
 
 ## Inbound message flow
 
@@ -79,14 +79,21 @@ Checked by the worker **immediately before** every send:
 
 | Rule | Effect |
 |---|---|
+| Cloud mode, message created in simulator mode (`payload.mode`) | skipped `created_in_simulator` |
+| Cloud mode, safe test mode on, number not on the test list | skipped `test_mode` (invitation returns to "not sent") |
 | Guest opted out | skipped (only the opt-out acknowledgement is allowed) |
 | Messaging paused | automated messages deferred; admin messages allowed |
 | Human takeover | bot replies skipped |
 | Template message without `consentStatus=GRANTED` | skipped + flagged |
 | Free-form/interactive message outside 24h of the guest's last message | skipped + flagged (WhatsApp customer-service window) |
-| Daily message budget reached | deferred 1h |
-| Retryable API error (429, 5xx, throttling codes) | retried with backoff |
-| Permanent API error | `FAILED`, guest flagged, invitation marked failed |
+| Daily template budget (`dailyMessageLimit`, default 250 = Meta's starting tier) reached | invitation/reminder deferred 1h |
+| Daily reply budget (`dailyReplyLimit`) reached | conversation reply deferred 1h (separate budget, so invitations never starve replies) |
+| Retryable API error (429, 5xx, throttling codes, connection failure) | back to `QUEUED`, budget refunded, retried with backoff |
+| Permanent API error or timeout | `FAILED`, guest flagged with a Hebrew explanation of the Meta error code |
+
+**At-most-once sending.** A message is moved `QUEUED → SENDING` atomically before the provider call. If a worker finds a message still in `SENDING`, the process died mid-call, so it is marked `FAILED` ("send_interrupted") and flagged, not resent. A timeout is handled the same way, because Meta may have accepted the message. For wedding invitations, a possible missed message the admin can see is better than a duplicate the guest receives.
+
+**Webhook atomicity.** An inbound message row and its `process_inbound` job are created in one transaction. A status update and its dedupe key are also one transaction. Delivery statuses never go backwards. A delivered/read receipt beats "failed" in either order, because it proves receipt.
 
 Invitations and reminders are **templates** (allowed outside the window). Bot replies are **free-form or interactive buttons** (only inside the window, which is always open right after the guest writes).
 
@@ -100,9 +107,9 @@ Eligible: `PENDING` or `UNDECIDED`, invitation sent, consent granted, not under 
 
 ## Security model
 
-* **Admin auth**: one admin password (bcrypt hash in production) → HS256 JWT in an `httpOnly`, `SameSite=Strict`, `Secure` (production) cookie, 12-hour TTL. Login is rate-limited (10 per 15 min per IP).
+* **Admin auth**: one admin password (bcrypt hash in production) → HS256 JWT in an `httpOnly`, `SameSite=Strict`, `Secure` (production) cookie, 12-hour TTL. Login is rate-limited (10 per 15 min). The client address comes from the right-most `X-Forwarded-For` entry only with `TRUST_PROXY=yes`; otherwise the header is ignored, because it is spoofable. In production the app refuses to start with the development session secret or without a password hash. In cloud mode it also refuses placeholder webhook secrets.
 * **Gatekeeping**: `src/proxy.ts` blocks every page and API except login, the webhook, health, and media. `adminRoute()` checks the session again, rejects cross-origin mutations (Origin check), and rate-limits per IP.
-* **Webhook**: HMAC-SHA256 over the raw body, size cap, rate limit. The verify-token handshake uses a timing-safe comparison.
+* **Webhook**: HMAC-SHA256 over the raw body and a size cap. Only requests with a bad signature are rate-limited, so genuine Meta deliveries are never throttled. The verify-token handshake uses a timing-safe comparison.
 * **Untrusted input**: guest text is length-capped and stripped of control characters, and is only ever interpreted into a fixed schema. Spreadsheet exports neutralize formula injection (`=`, `+`, `-`, `@`). Uploads are checked by magic bytes and stored under random names.
 * **PII**: the logger redacts phone-like numbers and sensitive keys. Audit logs store IDs and counts, never names, numbers, or message text. Cloud API error messages are not logged verbatim, because they may echo phone numbers.
 * **Data rights**: per-guest JSON export, full export, per-guest deletion (messages cascade), and "delete all guest data". All of these are audited.

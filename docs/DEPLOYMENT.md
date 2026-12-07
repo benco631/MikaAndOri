@@ -15,6 +15,8 @@ rsvp.example.com {
 ```
 
 Compose binds the app and Postgres to `127.0.0.1` only. Only the proxy is exposed.
+Caddy appends the client address to `X-Forwarded-For`, so set `TRUST_PROXY=yes` to rate-limit logins per client.
+Without it, all clients share one login rate-limit bucket. That is safe, but a brute-force attempt can briefly lock you out too. Never set it when the app is reachable directly.
 
 ## 2. Configure `.env`
 
@@ -28,6 +30,9 @@ Set at least:
 |---|---|
 | `POSTGRES_PASSWORD` | a long random password (also read by docker compose) |
 | `APP_BASE_URL` | `https://rsvp.example.com` (WhatsApp fetches the invitation image from here) |
+| `TRUST_PROXY` | `yes` behind Caddy/nginx (see above) |
+
+In production the app **refuses to start** with the development `SESSION_SECRET` or without `ADMIN_PASSWORD_HASH`. In cloud mode it also refuses the placeholder webhook secrets. Security headers (CSP `frame-ancestors`, HSTS) are added automatically in production.
 | `ADMIN_PASSWORD_HASH` | output of `npm run hash-password -- "long passphrase"` (single-quoted, as printed) |
 | `ADMIN_PASSWORD` | empty (ignored in production anyway) |
 | `SESSION_SECRET` | 48+ random characters |
@@ -64,7 +69,9 @@ Also back up the `uploads` volume (the invitation image). The database contains 
 ## 6. Operations
 
 * **Pause everything:** the pause button in the dashboard header (automated invitations, reminders, and bot replies wait in the queue).
-* **Failed jobs:** "יומן ותור" lists failed and dead jobs and today's usage.
+* **Failed jobs:** "יומן ותור" lists failed and dead jobs and today's usage (invitations/reminders and conversation replies are counted separately).
+* **Worker health:** the worker writes a heartbeat every minute. The setup page shows it, and warns if none was seen for 3 minutes. Every minute the worker also requeues jobs from a crashed worker (after 10 minutes) and deletes finished jobs older than 7 days and webhook dedupe keys older than 30 days.
+* **Restarts are safe:** queued work is in Postgres. A message whose send was interrupted by a crash is never resent automatically. It is flagged on the guest for you to check.
 * **Scaling:** you can run several `worker` replicas safely (`SKIP LOCKED`). For several `web` replicas, add rate limiting at the proxy (the built-in limiter is per process).
 * **Logs** are JSON lines with phone numbers and message text redacted. Use `LOG_LEVEL=warn` for quieter output.
 * **After the wedding:** export the data (Settings → פרטיות ונתונים), then "מחיקת כל נתוני האורחים", and delete backups.

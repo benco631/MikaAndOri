@@ -16,6 +16,8 @@ and marks attendance as confirmed only after the guest approves the summary.
 > **Safety:** real WhatsApp messages are sent only when `WHATSAPP_MODE=cloud` **and**
 > `WHATSAPP_LIVE_SEND_APPROVED=yes`. In addition, the admin must type a confirmation phrase
 > (`שלח N`) for every live invitation batch. The default is the simulator.
+> On top of that, **safe test mode** (on by default) restricts cloud sending to an allow-list of test numbers
+> until you turn it off on the setup page (🔌 חיבור וואטסאפ). Messages created in simulator mode can never be sent for real.
 
 ## Quick start (local, no credentials)
 
@@ -47,11 +49,14 @@ You can also use the ready-made scenarios: ambiguous replies, cancellations, num
 | `npm run db:migrate` | Create/apply migrations in development |
 | `npm run db:seed` | Fictional sample data (refuses to run in production) |
 | `npm run hash-password -- "…"` | Generate `ADMIN_PASSWORD_HASH` for production |
+| `npm run simulate:wedding -- --reset 300` | **Wipes guests** in the dev DB, then plays a fictional 300-guest wedding through the real pipeline and checks every dashboard statistic (simulator mode only) |
 
 ## Tests
 
 * **Unit:** Hebrew NLU (all spec phrases plus edge cases), the conversation engine (full conversations, guard rails), phone normalization, Cloud API request bodies, the live-send safety latch, webhook signatures, and log redaction.
 * **Integration** (PostgreSQL): full webhook → queue → engine → reply flows, duplicate webhooks, unknown senders, opt-out, takeover, pause, delivery failures, unsupported message types, the 24-hour window, budgets, the reply cap, reminders, import/export round trips, and Claude fallback (Claude mocked).
+* **300-guest wedding** (`tests/integration/wedding-300.test.ts`): 30 scenarios: couples, families, totals then a breakdown, buttons, changes of mind, cancellations, ambiguous replies, escalation, corrections, over the guest limit, duplicate webhooks, opt-out, failed delivery, and no consent. Each of the 300 guests is checked against its exact expected outcome, and every dashboard statistic is checked against independently computed totals. Also checks for no duplicate messages, nothing stuck, and reminders only to eligible guests.
+* **Reliability and safety** (`reliability.test.ts`, `setup.test.ts`, `claude-request.test.ts`): worker crash recovery, no blind resend after a crash, retry with backoff, then permanent failure; double-clicked sends; concurrent reminder runs; separate budgets; simulator mode making no network call even with credentials and approval set; simulator messages never sent in cloud mode; test-mode allow-listing; production config validation; X-Forwarded-For spoofing; the read-only connection check; and the exact Claude request shape (SDK mocked).
 * **E2E** (Playwright): login, import, search, invitations, a full simulator conversation, the dashboard, manual edits, takeover, settings, pause, and exports.
 
 Tests use the database `wedding_rsvp_test`. They refuse to run against a database whose name does not contain `test`.

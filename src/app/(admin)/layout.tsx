@@ -33,6 +33,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <div className="flex flex-wrap items-center gap-3 border-b border-stone-200 bg-white/80 px-5 py-2.5 backdrop-blur">
           {simulator ? (
             <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-medium text-sky-900">🧪 מצב סימולציה – שום הודעה לא נשלחת לוואטסאפ</span>
+          ) : live && settings.testModeEnabled ? (
+            <Link href="/setup" className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">
+              🧪 וואטסאפ אמיתי במצב בדיקה – רק {settings.testRecipients.length} מספרי בדיקה מקבלים הודעות
+            </Link>
           ) : live ? (
             <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-900">🔴 וואטסאפ אמיתי – הודעות נשלחות לאורחים</span>
           ) : (
