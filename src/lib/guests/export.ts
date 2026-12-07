@@ -1,0 +1,68 @@
+import ExcelJS from "exceljs";
+import Papa from "papaparse";
+import type { Guest } from "@/generated/prisma/client";
+import { formatPhoneDisplay } from "../phone";
+
+export const RSVP_LABELS: Record<string, string> = {
+  PENDING: "ממתין לתשובה",
+  CONFIRMED: "מגיע/ה",
+  DECLINED: "לא מגיע/ה",
+  UNDECIDED: "לא בטוח/ה",
+};
+export const INVITE_LABELS: Record<string, string> = {
+  NOT_SENT: "לא נשלחה",
+  QUEUED: "בתור",
+  SENT: "נשלחה",
+  DELIVERED: "נמסרה",
+  READ: "נקראה",
+  FAILED: "נכשלה",
+};
+export const CONSENT_LABELS: Record<string, string> = {
+  UNKNOWN: "לא ידוע",
+  GRANTED: "מאושר",
+  OPTED_OUT: "ביקש/ה הסרה",
+};
+
+const COLUMNS: { header: string; value: (g: Guest) => string | number }[] = [
+  { header: "שם מלא", value: (g) => g.fullName },
+  { header: "טלפון", value: (g) => formatPhoneDisplay(g.phone) },
+  { header: "קבוצה", value: (g) => g.group ?? "" },
+  { header: "מקסימום מוזמנים", value: (g) => g.maxGuests ?? "" },
+  { header: "סטטוס", value: (g) => RSVP_LABELS[g.rsvpStatus] },
+  { header: "מבוגרים", value: (g) => g.adults ?? "" },
+  { header: "ילדים", value: (g) => g.children ?? "" },
+  { header: "סה״כ", value: (g) => g.totalAttendees ?? "" },
+  { header: "הזמנה", value: (g) => INVITE_LABELS[g.inviteStatus] },
+  { header: "תזכורות", value: (g) => g.reminderCount },
+  { header: "תשובה אחרונה", value: (g) => g.lastResponseText ?? "" },
+  { header: "הסכמה", value: (g) => CONSENT_LABELS[g.consentStatus] },
+  { header: "הערות", value: (g) => g.notes ?? "" },
+];
+
+/** Neutralise spreadsheet formula injection (=, +, -, @ at cell start). */
+function safeCell(v: string | number): string | number {
+  if (typeof v === "string" && /^[=+\-@\t\r]/.test(v)) return "'" + v;
+  return v;
+}
+
+export function guestsToCsv(guests: Guest[]): string {
+  const data = guests.map((g) => COLUMNS.map((c) => safeCell(c.value(g))));
+  // BOM so Excel opens Hebrew UTF-8 correctly
+  return "﻿" + Papa.unparse({ fields: COLUMNS.map((c) => c.header), data });
+}
+
+export async function guestsToXlsx(guests: Guest[]): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("אורחים", { views: [{ rightToLeft: true, state: "frozen", ySplit: 1 }] });
+  ws.columns = COLUMNS.map((c) => ({ header: c.header, width: Math.max(12, c.header.length + 4) }));
+  ws.getRow(1).font = { bold: true };
+  for (const g of guests) ws.addRow(COLUMNS.map((c) => safeCell(c.value(g))));
+  const confirmed = guests.filter((g) => g.rsvpStatus === "CONFIRMED");
+  ws.addRow([]);
+  ws.addRow(["סה״כ מאושרים", "", "", "", "", sum(confirmed, "adults"), sum(confirmed, "children"), sum(confirmed, "totalAttendees")]).font = { bold: true };
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+function sum(gs: Guest[], k: "adults" | "children" | "totalAttendees") {
+  return gs.reduce((a, g) => a + (g[k] ?? 0), 0);
+}

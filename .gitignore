@@ -1,0 +1,17 @@
+node_modules
+.next
+out
+build
+/src/generated/prisma
+.env
+.env.local
+.env.*.local
+data/uploads/*
+!data/uploads/.gitkeep
+coverage
+playwright-report
+test-results
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+npm-debug.log*
