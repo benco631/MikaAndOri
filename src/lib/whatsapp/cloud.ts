@@ -7,10 +7,9 @@
  */
 import { env, liveWhatsAppSendingEnabled } from "../env";
 import { toWhatsAppId } from "../phone";
+import { RETRYABLE_CODES } from "./errors";
 import { WhatsAppSendError, type OutboundPayload, type SendResult, type WhatsAppProvider } from "./types";
 
-// Error codes Meta documents as transient / throttling.
-const RETRYABLE_CODES = new Set([1, 2, 4, 17, 80007, 130429, 131000, 131016, 131056, 133004]);
 
 export function buildCloudRequestBody(toE164: string, p: OutboundPayload): Record<string, unknown> {
   const base = { messaging_product: "whatsapp", recipient_type: "individual", to: toWhatsAppId(toE164) };
@@ -73,7 +72,10 @@ export class CloudWhatsAppProvider implements WhatsAppProvider {
         body: JSON.stringify(buildCloudRequestBody(toE164, payload)),
         signal: AbortSignal.timeout(20_000),
       });
-    } catch {
+    } catch (err) {
+      // A timeout is ambiguous (Meta may have accepted the message), so it is NOT retried –
+      // the admin is asked to check instead. Failures to connect at all are safe to retry.
+      if ((err as Error).name === "TimeoutError") throw new WhatsAppSendError("WhatsApp Cloud API timed out", false, "timeout");
       throw new WhatsAppSendError("Network error calling WhatsApp Cloud API", true, "network");
     }
     const json = (await res.json().catch(() => ({}))) as {

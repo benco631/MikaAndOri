@@ -8,7 +8,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
-import { prisma } from "../db";
+import { prisma, type Tx } from "../db";
 import { logger } from "../logger";
 import { fromWhatsAppId } from "../phone";
 import { enqueueJob } from "../queue/queue";
@@ -105,7 +105,9 @@ export async function processWebhookPayload(body: unknown): Promise<WebhookResul
         const guest = await prisma.guest.findUnique({ where: { phone }, select: { id: true } });
         const content = extractInbound(m);
         try {
-          const msg = await prisma.message.create({
+          // Message + its processing job are stored atomically: a crash can never leave an unprocessed message.
+          await prisma.$transaction(async (tx) => {
+          const msg = await tx.message.create({
             data: {
               guestId: guest?.id ?? null,
               phone: guest ? null : phone,
@@ -118,7 +120,8 @@ export async function processWebhookPayload(body: unknown): Promise<WebhookResul
               waMessageId: m.id,
             },
           });
-          await enqueueJob(prisma, "process_inbound", { messageId: msg.id }, { idempotencyKey: `inbound:${m.id}` });
+          await enqueueJob(tx, "process_inbound", { messageId: msg.id }, { idempotencyKey: `inbound:${m.id}` });
+          });
           result.inbound++;
         } catch (err) {
           if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
@@ -136,7 +139,10 @@ export async function processWebhookPayload(body: unknown): Promise<WebhookResul
           continue;
         }
         try {
-          await prisma.webhookEvent.create({ data: { id: `status:${s.id}:${s.status}` } });
+          await prisma.$transaction(async (tx) => {
+            await tx.webhookEvent.create({ data: { id: `status:${s.id}:${s.status}` } });
+            await applyStatus(tx, s.id, mapped, s.errors?.[0]);
+          });
         } catch (err) {
           if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
             result.duplicates++;
@@ -144,7 +150,6 @@ export async function processWebhookPayload(body: unknown): Promise<WebhookResul
           }
           throw err;
         }
-        await applyStatus(s.id, mapped, s.errors?.[0]);
         result.statuses++;
       }
     }
@@ -152,27 +157,31 @@ export async function processWebhookPayload(body: unknown): Promise<WebhookResul
   return result;
 }
 
-async function applyStatus(waMessageId: string, status: "SENT" | "DELIVERED" | "READ" | "FAILED", error?: { code?: number; title?: string }) {
-  const msg = await prisma.message.findUnique({ where: { waMessageId } });
+async function applyStatus(db: Tx, waMessageId: string, status: "SENT" | "DELIVERED" | "READ" | "FAILED", error?: { code?: number; title?: string }) {
+  const msg = await db.message.findUnique({ where: { waMessageId } });
   if (!msg) {
     logger.debug("status for unknown message", { waMessageId });
     return;
   }
   const current = msg.status;
-  // Statuses can arrive out of order – never downgrade (read → delivered), and a late "failed" doesn't override delivery.
+  // Statuses can arrive out of order – never downgrade (read → delivered). A delivery/read receipt is
+  // proof the guest got the message, so it wins over "failed" in either order; "sent" never
+  // overrides a failure.
   if (status === "FAILED") {
     if (current === "DELIVERED" || current === "READ") return;
-  } else if (current !== "FAILED" && (STATUS_RANK[current] ?? 0) >= STATUS_RANK[status]) {
+  } else if (current === "FAILED") {
+    if (status === "SENT") return;
+  } else if ((STATUS_RANK[current] ?? 0) >= STATUS_RANK[status]) {
     return;
   }
-  await prisma.message.update({
+  await db.message.update({
     where: { id: msg.id },
     data: { status, error: status === "FAILED" ? `${error?.code ?? ""} ${error?.title ?? "delivery failed"}`.trim().slice(0, 300) : null },
   });
   if (msg.guestId && msg.source === "INVITATION") {
-    await prisma.guest.update({ where: { id: msg.guestId }, data: { inviteStatus: status } });
+    await db.guest.update({ where: { id: msg.guestId }, data: { inviteStatus: status } });
   }
   if (msg.guestId && status === "FAILED") {
-    await prisma.guest.update({ where: { id: msg.guestId }, data: { needsAttention: true, attentionReason: "שליחת הודעה נכשלה" } });
+    await db.guest.update({ where: { id: msg.guestId }, data: { needsAttention: true, attentionReason: "שליחת הודעה נכשלה" } });
   }
 }

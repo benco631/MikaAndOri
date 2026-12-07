@@ -117,6 +117,7 @@ export function GuestsClient({ initial, cloudMode }: { initial: Filters; cloudMo
         </Select>
         <Select value={filters.group} onChange={set("group")} aria-label="קבוצה">
           <option value="">כל הקבוצות</option>
+          <option value="__none__">ללא קבוצה</option>
           {groups.map((g) => (
             <option key={g} value={g}>
               {g}
@@ -157,7 +158,49 @@ export function GuestsClient({ initial, cloudMode }: { initial: Filters; cloudMo
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-2xl border border-stone-200 bg-white shadow-sm">
+      {/* Phones: one card per guest instead of a 12-column table */}
+      <div className="space-y-2 md:hidden" data-testid="guest-cards">
+        {guests.length > 0 && (
+          <label className="flex items-center gap-2 px-1 text-sm text-stone-600">
+            <input type="checkbox" checked={allSelected} onChange={toggleAll} />
+            בחירת הכל ({guests.length}) · מאושרים: <span className="ltr-num font-semibold">{totals.total}</span> (
+            <span className="ltr-num">{totals.adults}</span> מבוגרים, <span className="ltr-num">{totals.children}</span> ילדים)
+          </label>
+        )}
+        {guests.map((g) => (
+          <div key={g.id} className="flex gap-3 rounded-xl border border-stone-200 bg-white p-3 shadow-sm">
+            <input type="checkbox" className="mt-1 h-5 w-5 shrink-0" checked={selected.has(g.id)} onChange={() => toggle(g.id)} aria-label={`בחירת ${g.fullName}`} />
+            <Link href={`/guests/${g.id}`} className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-2">
+                <span className="font-medium">
+                  {g.fullName}
+                  {g.needsAttention && <span className="ms-1" title={g.attentionReason ?? ""}>⚠️</span>}
+                  {g.humanTakeover && <span className="ms-1" title="בטיפול ידני">🙋</span>}
+                </span>
+                <Badge color={RSVP[g.rsvpStatus].color}>{RSVP[g.rsvpStatus].label}</Badge>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-600">
+                <span className="ltr-num">{formatPhone(g.phone)}</span>
+                {g.group && <span>{g.group}</span>}
+                {g.totalAttendees !== null && (
+                  <span>
+                    <b className="ltr-num text-stone-900">{g.totalAttendees}</b> מגיעים · <span className="ltr-num">{g.adults ?? 0}</span> מבוגרים, <span className="ltr-num">{g.children ?? 0}</span> ילדים
+                  </span>
+                )}
+                <Badge color={INVITE[g.inviteStatus].color}>{INVITE[g.inviteStatus].label}</Badge>
+              </div>
+              {g.needsAttention && g.attentionReason && <div className="mt-1 text-xs text-amber-800">{g.attentionReason}</div>}
+            </Link>
+          </div>
+        ))}
+        {!loading && guests.length === 0 && (
+          <div className="rounded-xl border border-stone-200 bg-white p-6 text-center text-stone-500">
+            לא נמצאו אורחים. <Link className="text-brand-600 underline" href="/import">ייבוא אורחים</Link>
+          </div>
+        )}
+      </div>
+
+      <div className="hidden overflow-x-auto rounded-2xl border border-stone-200 bg-white shadow-sm md:block">
         <table className="w-full text-sm" data-testid="guest-table">
           <thead className="bg-stone-50 text-stone-600">
             <tr>

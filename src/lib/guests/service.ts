@@ -7,6 +7,9 @@ import { normalizePhone } from "../phone";
 import { initialState } from "../conversation/types";
 import { queueOutbound, withinServiceWindow } from "../whatsapp/outbound";
 
+/** Filter value for guests without a group. */
+export const NO_GROUP = "__none__";
+
 export const GuestFilterSchema = z.object({
   q: z.string().max(100).optional(),
   status: z.enum(["PENDING", "CONFIRMED", "DECLINED", "UNDECIDED", "AWAITING"]).optional(),
@@ -34,7 +37,8 @@ export function guestWhere(f: GuestFilter): Prisma.GuestWhereInput {
   } else if (f.status) where.rsvpStatus = f.status;
   if (f.invite) where.inviteStatus = f.invite;
   if (f.consent) where.consentStatus = f.consent;
-  if (f.group) where.group = f.group;
+  if (f.group === NO_GROUP) where.AND = [{ OR: [{ group: null }, { group: "" }] }];
+  else if (f.group) where.group = f.group;
   if (f.attention) where.needsAttention = true;
   return where;
 }

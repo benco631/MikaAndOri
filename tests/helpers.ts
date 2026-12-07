@@ -7,7 +7,7 @@ import { resetRateLimits } from "@/lib/rate-limit";
 export async function resetDb() {
   if (!/test/i.test(process.env.DATABASE_URL ?? "")) throw new Error("not a test database");
   await prisma.$executeRawUnsafe(
-    `TRUNCATE "Message", "Guest", "Job", "AuditLog", "UsageCounter", "WebhookEvent", "WeddingSettings" RESTART IDENTITY CASCADE`,
+    `TRUNCATE "Message", "Guest", "Job", "AuditLog", "UsageCounter", "WebhookEvent", "WeddingSettings", "SystemState" RESTART IDENTITY CASCADE`,
   );
   await prisma.weddingSettings.create({
     data: {

@@ -52,11 +52,17 @@ export function SimulatorClient({ imageUrl }: { imageUrl: string }) {
   }, [refresh]);
 
   async function sendInbound(body: Record<string, unknown>) {
-    if (!guest) return;
+    // Use the selected guest from the list right away – don't wait for the polling refresh,
+    // otherwise a quick click right after switching guests is silently ignored.
+    const target = guest?.id === guestId ? guest : guests.find((g) => g.id === guestId);
+    if (!target) {
+      setError("בחרו אורח/ת");
+      return;
+    }
     setError("");
     setBusy(true);
     try {
-      const r = await api<{ results: { inbound: number; duplicates: number }[] }>("/api/simulator/inbound", { method: "POST", json: { phone: guest.phone, ...body } });
+      const r = await api<{ results: { inbound: number; duplicates: number }[] }>("/api/simulator/inbound", { method: "POST", json: { phone: target.phone, ...body } });
       if (body.duplicate) setInfo(`נשלח webhook כפול: התקבל ${r.results[0].inbound}, כפילויות שזוהו ${r.results[1]?.duplicates ?? 0}`);
       await refresh();
     } catch (e) {
@@ -99,7 +105,7 @@ export function SimulatorClient({ imageUrl }: { imageUrl: string }) {
           אין אורחים. <Link href="/import" className="underline">ייבאו אורחים</Link> או השתמשו בקובץ הדוגמה.
         </Alert>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid gap-4 lg:grid-cols-3 [&>*]:min-w-0">
           <div className="space-y-4">
             <Card title="אורח/ת">
               <div className="space-y-3">

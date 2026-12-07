@@ -86,3 +86,14 @@ export async function recoverStaleJobs(db: Db, olderThanMs = 10 * 60 * 1000) {
   });
   return res.count;
 }
+
+/**
+ * Housekeeping: finished jobs and webhook dedupe keys are only needed for a while.
+ * (Meta retries webhooks for up to 7 days, so dedupe keys are kept for 30.)
+ */
+export async function purgeOldRecords(db: Db, now = new Date()) {
+  const day = 86_400_000;
+  const jobs = await db.job.deleteMany({ where: { status: "DONE", updatedAt: { lt: new Date(now.getTime() - 7 * day) } } });
+  const events = await db.webhookEvent.deleteMany({ where: { receivedAt: { lt: new Date(now.getTime() - 30 * day) } } });
+  return { jobs: jobs.count, webhookEvents: events.count };
+}

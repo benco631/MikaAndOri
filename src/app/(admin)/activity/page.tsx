@@ -7,13 +7,14 @@ export const dynamic = "force-dynamic";
 const JOB_LABEL: Record<string, string> = { PENDING: "ממתינות", RUNNING: "בריצה", FAILED: "ינוסו שוב", DEAD: "נכשלו סופית", DONE: "הושלמו" };
 
 export default async function ActivityPage() {
-  const [logs, jobGroups, dead, settings, msgsToday, aiToday] = await Promise.all([
+  const [logs, jobGroups, dead, settings, msgsToday, aiToday, repliesToday] = await Promise.all([
     prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 200 }),
     prisma.job.groupBy({ by: ["status"], _count: true }),
     prisma.job.findMany({ where: { status: { in: ["DEAD", "FAILED"] } }, orderBy: { updatedAt: "desc" }, take: 20 }),
     getSettings(),
     getUsage("messages"),
     getUsage("ai_calls"),
+    getUsage("replies"),
   ]);
   const guestIds = [...new Set(logs.filter((l) => l.entityType === "Guest" && l.entityId).map((l) => l.entityId!))];
   const names = new Map((await prisma.guest.findMany({ where: { id: { in: guestIds } }, select: { id: true, fullName: true } })).map((g) => [g.id, g.fullName]));
@@ -23,9 +24,12 @@ export default async function ActivityPage() {
       <h1 className="text-2xl font-bold">יומן פעולות ותור הודעות</h1>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-stone-200 bg-white p-4">
-          <div className="text-sm text-stone-500">הודעות היום</div>
+          <div className="text-sm text-stone-500">הזמנות ותזכורות היום</div>
           <div className="ltr-num text-2xl font-bold">
             {msgsToday} / {settings.dailyMessageLimit}
+          </div>
+          <div className="mt-1 text-xs text-stone-500">
+            תשובות בשיחה: <span className="ltr-num">{repliesToday} / {settings.dailyReplyLimit}</span>
           </div>
         </div>
         <div className="rounded-2xl border border-stone-200 bg-white p-4">

@@ -47,8 +47,19 @@ const STAGE_HINT: Record<Stage, string> = {
 
 let client: Anthropic | null = null;
 function getClient(): Anthropic {
-  if (!client) client = new Anthropic({ maxRetries: 2, timeout: 60_000 });
+  if (!client) {
+    // An empty ANTHROPIC_API_KEY="" (as in .env.example) must not shadow other credentials, such as
+    // an `ant auth login` profile: only pass a key that is actually set, otherwise use the SDK default chain.
+    if (process.env.ANTHROPIC_API_KEY !== undefined && !process.env.ANTHROPIC_API_KEY.trim()) delete process.env.ANTHROPIC_API_KEY;
+    // This call runs while the guest's row is locked: keep it short. On timeout the rule parser answers.
+    client = new Anthropic({ maxRetries: 1, timeout: 20_000 });
+  }
   return client;
+}
+
+/** Server-side refusal fallback is not offered for Haiku models (a fallbacks param is a 400 there). */
+export function supportsServerFallback(model: string): boolean {
+  return !/haiku/i.test(model);
 }
 
 export class ClaudeNluError extends Error {}
@@ -56,11 +67,13 @@ export class ClaudeNluError extends Error {}
 export async function interpretWithClaude(text: string, stage: Stage, model: string): Promise<Interpretation> {
   const safeText = text.slice(0, 1000).replace(/<\/?guest_message>/gi, "");
   try {
+    const fallback = supportsServerFallback(model)
+      ? { betas: ["server-side-fallback-2026-07-01"] as Anthropic.Beta.AnthropicBeta[], fallbacks: "default" as const }
+      : {};
     const response = await getClient().beta.messages.parse({
       model,
       max_tokens: 4000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
+      ...fallback,
       output_config: { effort: "low", format: zodOutputFormat(InterpretationSchema) },
       system: SYSTEM_PROMPT,
       messages: [

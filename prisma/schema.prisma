@@ -42,6 +42,7 @@ enum MessageDirection {
 
 enum MessageStatus {
   QUEUED
+  SENDING // provider call in progress (at-most-once: a crash here is never blindly retried)
   SENT
   DELIVERED
   READ
@@ -143,9 +144,16 @@ model WeddingSettings {
   inviteTemplateName    String   @default("wedding_invitation")
   reminderTemplateName  String   @default("wedding_reminder")
   templateLanguage      String   @default("he")
-  dailyMessageLimit     Int      @default(500)
+  /// Business-initiated template messages (invitations + reminders) per day. Meta starts new
+  /// business portfolios at 250 unique recipients / 24h, so the default stays under that.
+  dailyMessageLimit     Int      @default(250)
+  /// Free-form replies inside the 24h service window per day (Meta: 1,000 free / month / number).
+  dailyReplyLimit       Int      @default(400)
   dailyAiCallLimit      Int      @default(1000)
   maxAutoRepliesPerDay  Int      @default(15)
+  /// Safe test mode: in cloud mode, only these numbers (E.164) receive messages.
+  testModeEnabled       Boolean  @default(true)
+  testRecipients        String[] @default([])
   updatedAt             DateTime @updatedAt
 }
 
@@ -189,4 +197,11 @@ model UsageCounter {
 model WebhookEvent {
   id         String   @id // dedupe key (e.g. status:<wamid>:<status>)
   receivedAt DateTime @default(now())
+}
+
+/// Small key/value store for operational state (e.g. last real webhook received).
+model SystemState {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
 }

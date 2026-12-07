@@ -1,19 +1,22 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createSessionToken, SESSION_COOKIE, sessionCookieOptions, verifyAdminPassword } from "@/lib/auth";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { clientIp, isRateLimited, recordHit } from "@/lib/rate-limit";
 import { audit } from "@/lib/audit";
 
 const Body = z.object({ password: z.string().max(200) });
 
 export async function POST(req: NextRequest) {
-  const ip = clientIp(req.headers);
-  const rl = rateLimit(`login:${ip}`, 10, 15 * 60_000);
-  if (!rl.ok) {
+  // Only FAILED attempts count, so a correct password never locks the admin out,
+  // while guessing is capped at 10 tries per 15 minutes (per client behind a trusted proxy).
+  const key = `login-failed:${clientIp(req.headers)}`;
+  const rl = isRateLimited(key, 10, 15 * 60_000);
+  if (rl.limited) {
     return NextResponse.json({ error: "יותר מדי ניסיונות התחברות. נסו שוב מאוחר יותר." }, { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } });
   }
   const parsed = Body.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success || !(await verifyAdminPassword(parsed.data.password))) {
+    recordHit(key);
     await audit("auth.login_failed", { actor: "admin" });
     return NextResponse.json({ error: "סיסמה שגויה" }, { status: 401 });
   }

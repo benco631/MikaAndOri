@@ -9,6 +9,7 @@ import { timingSafeEqual } from "node:crypto";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { recordSystemState } from "@/lib/system-state";
 import { processWebhookPayload, verifySignature } from "@/lib/whatsapp/webhook";
 
 export const dynamic = "force-dynamic";
@@ -29,12 +30,13 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const rl = rateLimit(`webhook:${clientIp(req.headers)}`, 600, 60_000);
-  if (!rl.ok) return new NextResponse("Too Many Requests", { status: 429 });
-
+  if (Number(req.headers.get("content-length") ?? 0) > 1_000_000) return new NextResponse("Payload Too Large", { status: 413 });
   const raw = await req.text();
   if (raw.length > 1_000_000) return new NextResponse("Payload Too Large", { status: 413 });
   if (!verifySignature(raw, req.headers.get("x-hub-signature-256"), env().WHATSAPP_APP_SECRET)) {
+    // Only unauthenticated traffic is throttled – genuine (signed) Meta deliveries are never rejected.
+    const rl = rateLimit(`webhook-bad:${clientIp(req.headers)}`, 60, 60_000);
+    if (!rl.ok) return new NextResponse("Too Many Requests", { status: 429 });
     logger.warn("webhook signature verification failed");
     return new NextResponse("Invalid signature", { status: 401 });
   }
@@ -46,6 +48,7 @@ export async function POST(req: NextRequest) {
   }
   try {
     const result = await processWebhookPayload(body);
+    await recordSystemState("last_webhook", { at: new Date().toISOString(), inbound: result.inbound, statuses: result.statuses }).catch(() => {});
     return NextResponse.json({ ok: true, ...result });
   } catch (err) {
     // 500 makes Meta retry later; storage is idempotent so retries are safe.

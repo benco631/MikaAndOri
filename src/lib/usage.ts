@@ -1,6 +1,7 @@
 import { prisma, type Db } from "./db";
 
-export type UsageKind = "messages" | "ai_calls";
+/** messages = business-initiated templates (invitations/reminders); replies = free-form in-window messages. */
+export type UsageKind = "messages" | "replies" | "ai_calls";
 
 /** YYYY-MM-DD in the configured timezone. */
 export function localDay(date = new Date(), tz = process.env.APP_TIMEZONE || "Asia/Jerusalem"): string {
@@ -21,4 +22,9 @@ export async function tryConsume(kind: UsageKind, limit: number, db: Db = prisma
   await db.usageCounter.upsert({ where: { key }, create: { key, count: 0 }, update: {} });
   const updated = await db.usageCounter.updateMany({ where: { key, count: { lt: limit } }, data: { count: { increment: 1 } } });
   return updated.count === 1;
+}
+
+/** Give back a reserved unit (the send was not attempted after all). */
+export async function refund(kind: UsageKind, db: Db = prisma, date = new Date()): Promise<void> {
+  await db.usageCounter.updateMany({ where: { key: `${localDay(date)}:${kind}`, count: { gt: 0 } }, data: { count: { decrement: 1 } } });
 }

@@ -62,7 +62,7 @@ export default async function Dashboard() {
         <Stat label="ללא הסכמה / הוסרו" value={`${s.noConsent} / ${s.optedOut}`} sub="לא יקבלו הזמנות ותזכורות" />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-5">
+      <div className="grid gap-6 xl:grid-cols-5 [&>*]:min-w-0">
         <section className="rounded-2xl border border-stone-200 bg-white shadow-sm xl:col-span-3">
           <h2 className="border-b border-stone-100 px-5 py-3 font-semibold">לפי קבוצות</h2>
           <div className="overflow-x-auto">
@@ -80,7 +80,7 @@ export default async function Dashboard() {
                 {s.groups.map((g) => (
                   <tr key={g.group} className="border-t border-stone-100">
                     <td className="px-3 py-2 font-medium">
-                      <Link href={`/guests?group=${encodeURIComponent(g.group === "ללא קבוצה" ? "" : g.group)}`}>{g.group}</Link>
+                      <Link href={`/guests?group=${encodeURIComponent(g.group === "ללא קבוצה" ? "__none__" : g.group)}`}>{g.group}</Link>
                     </td>
                     <td className="ltr-num px-3 py-2 text-start">{g.contacts}</td>
                     <td className="ltr-num px-3 py-2 text-start font-semibold">{g.confirmedGuests}</td>

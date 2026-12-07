@@ -145,8 +145,11 @@ export default function SettingsPage() {
           <Field label="שפת התבניות">
             <Input dir="ltr" value={form.templateLanguage} onChange={(e) => set("templateLanguage", e.target.value)} />
           </Field>
-          <Field label="מקסימום הודעות ביום">
+          <Field label="מקסימום הזמנות ותזכורות ביום" hint="מספר חדש ב-Meta מתחיל ב-250 נמענים ביממה – מה שמעבר יישלח למחרת אוטומטית">
             <Input type="number" min={0} value={form.dailyMessageLimit} onChange={(e) => set("dailyMessageLimit", Number(e.target.value))} />
+          </Field>
+          <Field label="מקסימום תשובות בשיחה ביום" hint="תשובות בתוך חלון 24 השעות. Meta: 1,000 ראשונות בחודש חינם">
+            <Input type="number" min={0} value={form.dailyReplyLimit} onChange={(e) => set("dailyReplyLimit", Number(e.target.value))} />
           </Field>
           <Field label="מקסימום פניות ל-AI ביום">
             <Input type="number" min={0} value={form.dailyAiCallLimit} onChange={(e) => set("dailyAiCallLimit", Number(e.target.value))} />

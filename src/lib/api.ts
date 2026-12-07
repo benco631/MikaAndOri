@@ -37,7 +37,11 @@ export function adminRoute<P = Record<string, never>>(
 ) {
   return async (req: NextRequest, ctx: Ctx<P>): Promise<Response> => {
     const ip = clientIp(req.headers);
-    const rl = rateLimit(`admin:${ip}`, opts.limit ?? 300, 60_000);
+    // A global per-client budget, plus a separate stricter budget for sensitive routes
+    // (a shared bucket would let ordinary browsing exhaust e.g. the 5/min test-message limit).
+    const global = rateLimit(`admin:${ip}`, 600, 60_000);
+    const route = opts.limit ? rateLimit(`admin:${ip}:${req.method}:${req.nextUrl.pathname}`, opts.limit, 60_000) : global;
+    const rl = !global.ok ? global : route;
     if (!rl.ok) return NextResponse.json({ error: "יותר מדי בקשות, נסו שוב בעוד רגע" }, { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } });
 
     if (!(await verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value))) return jsonError(401, "נדרשת התחברות");

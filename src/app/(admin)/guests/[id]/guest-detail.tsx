@@ -116,7 +116,7 @@ export function GuestDetail({ initialGuest, imageUrl }: { initialGuest: Guest; i
       )}
       {flash && <Alert kind={flash.kind}>{flash.text}</Alert>}
 
-      <div className="grid gap-4 xl:grid-cols-5">
+      <div className="grid gap-4 xl:grid-cols-5 [&>*]:min-w-0">
         <div className="space-y-4 xl:col-span-2">
           <RsvpEditor guest={guest} onSaved={(g) => (setGuest(g), setFlash({ kind: "success", text: "אישור ההגעה עודכן" }))} onError={(t) => setFlash({ kind: "error", text: t })} />
           <DetailsEditor guest={guest} onSaved={(g) => (setGuest(g), setFlash({ kind: "success", text: "הפרטים נשמרו" }))} onError={(t) => setFlash({ kind: "error", text: t })} />

@@ -13,7 +13,9 @@ const EnvSchema = z.object({
   WHATSAPP_LIVE_SEND_APPROVED: z.string().optional().default(""),
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional().default(""),
   WHATSAPP_ACCESS_TOKEN: z.string().optional().default(""),
-  WHATSAPP_API_VERSION: z.string().default("v23.0"),
+  WHATSAPP_BUSINESS_ACCOUNT_ID: z.string().optional().default(""),
+  // Graph API v25.0 is supported until 2028-07-29 (developers.facebook.com/docs/graph-api/changelog/versions).
+  WHATSAPP_API_VERSION: z.string().regex(/^v\d+\.\d+$/, "e.g. v25.0").default("v25.0"),
   WHATSAPP_APP_SECRET: z.string().optional().default(""),
   WHATSAPP_VERIFY_TOKEN: z.string().optional().default(""),
 
@@ -24,7 +26,32 @@ const EnvSchema = z.object({
   WORKER_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(2000),
   APP_TIMEZONE: z.string().default("Asia/Jerusalem"),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+  /** "yes" only behind a reverse proxy that overwrites X-Forwarded-For (used for rate limiting). */
+  TRUST_PROXY: z.string().optional().default(""),
 });
+
+/** Values shipped in .env.example – never acceptable in production / live mode. */
+export const DEV_DEFAULTS = {
+  SESSION_SECRET: "dev-only-session-secret-change-me-0123456789abcdef",
+  WHATSAPP_APP_SECRET: "dev-simulator-app-secret",
+  WHATSAPP_VERIFY_TOKEN: "dev-verify-token",
+};
+
+/** Configuration problems that make the app unsafe to run. */
+export function configProblems(e: z.infer<typeof EnvSchema>): string[] {
+  const p: string[] = [];
+  if (e.NODE_ENV === "production") {
+    if (e.SESSION_SECRET === DEV_DEFAULTS.SESSION_SECRET) p.push("SESSION_SECRET is the development default");
+    if (!e.ADMIN_PASSWORD_HASH) p.push("ADMIN_PASSWORD_HASH is required in production");
+  }
+  if (e.WHATSAPP_MODE === "cloud") {
+    if (!e.WHATSAPP_APP_SECRET || e.WHATSAPP_APP_SECRET === DEV_DEFAULTS.WHATSAPP_APP_SECRET)
+      p.push("WHATSAPP_APP_SECRET must be the real Meta app secret in cloud mode");
+    if (e.WHATSAPP_VERIFY_TOKEN.length < 16 || e.WHATSAPP_VERIFY_TOKEN === DEV_DEFAULTS.WHATSAPP_VERIFY_TOKEN)
+      p.push("WHATSAPP_VERIFY_TOKEN must be a random string of 16+ characters in cloud mode");
+  }
+  return p;
+}
 
 export type Env = z.infer<typeof EnvSchema>;
 
@@ -38,6 +65,8 @@ export function env(): Env {
     const issues = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
     throw new Error(`Invalid environment configuration: ${issues}`);
   }
+  const problems = configProblems(parsed.data);
+  if (problems.length) throw new Error(`Unsafe configuration: ${problems.join("; ")}`);
   cached = parsed.data;
   return cached;
 }

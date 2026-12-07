@@ -4,12 +4,12 @@
  */
 import { BUTTONS, type Reply, type WeddingContext, type GuestContext } from "./types";
 
-const RSVP_BUTTONS = [
+export const RSVP_BUTTONS = [
   { id: BUTTONS.RSVP_YES, title: "מגיעים 🎉" },
   { id: BUTTONS.RSVP_NO, title: "לא נוכל להגיע" },
   { id: BUTTONS.RSVP_MAYBE, title: "עדיין לא יודעים" },
 ];
-const CONFIRM_BUTTONS = [
+export const CONFIRM_BUTTONS = [
   { id: BUTTONS.CONFIRM_YES, title: "נכון, מאשרים ✅" },
   { id: BUTTONS.CONFIRM_EDIT, title: "צריך לתקן ✏️" },
 ];

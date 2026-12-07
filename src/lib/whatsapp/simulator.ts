@@ -10,14 +10,29 @@ import { randomUUID, createHmac } from "node:crypto";
 import { prisma } from "../db";
 import { enqueueJob } from "../queue/queue";
 import { toWhatsAppId } from "../phone";
+import { readSystemState, recordSystemState } from "../system-state";
 import type { OutboundPayload, SendResult, WhatsAppProvider } from "./types";
+
+/**
+ * Numbers the simulator treats as "not on WhatsApp" (Meta reports failed / 131026).
+ * Stored in the database so the web app, the worker and scripts all agree.
+ */
+const UNDELIVERABLE_KEY = "simulator_undeliverable";
+export async function setSimulatedUndeliverable(phones: string[]) {
+  await recordSystemState(UNDELIVERABLE_KEY, phones);
+}
+async function isSimulatedUndeliverable(phone: string): Promise<boolean> {
+  const s = await readSystemState<string[]>(UNDELIVERABLE_KEY);
+  return Array.isArray(s?.value) && s.value.includes(phone);
+}
 
 export class SimulatorWhatsAppProvider implements WhatsAppProvider {
   readonly name = "simulator" as const;
 
   async send(toE164: string, _payload: OutboundPayload): Promise<SendResult> {
     const waMessageId = `wamid.SIM.${randomUUID()}`;
-    await enqueueJob(prisma, "sim_status", { waMessageId, status: "delivered", toE164 }, { runAt: new Date(Date.now() + 800) });
+    const status = (await isSimulatedUndeliverable(toE164)) ? "failed" : "delivered";
+    await enqueueJob(prisma, "sim_status", { waMessageId, status, toE164 }, { runAt: new Date(Date.now() + 800) });
     return { waMessageId };
   }
 }
