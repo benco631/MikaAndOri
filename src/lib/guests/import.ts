@@ -18,7 +18,7 @@ const HEADER_ALIASES: Record<keyof RawGuestRow, string[]> = {
   fullName: ["name", "full name", "fullname", "שם", "שם מלא", "שם האורח", "אורח"],
   phone: ["phone", "phone number", "mobile", "טלפון", "נייד", "מספר", "מספר טלפון", "פלאפון", "סלולרי"],
   group: ["group", "קבוצה", "שיוך", "צד", "קטגוריה"],
-  maxGuests: ["max", "max guests", "maxguests", "invited", "מקסימום", "מספר מוזמנים", "מוזמנים", "כמות"],
+  maxGuests: ["max", "max guests", "maxguests", "invited", "מקסימום", "מקסימום מוזמנים", "מספר מוזמנים", "מוזמנים", "כמות"],
   notes: ["notes", "note", "הערות", "הערה"],
   consent: ["consent", "opt in", "optin", "הסכמה", "אישור קבלת הודעות"],
 };
@@ -102,7 +102,7 @@ export function parsePastedList(text: string): RawGuestRow[] {
   return rows;
 }
 
-const YES = /^(yes|y|true|1|כן|v|✓|✔)$/i;
+const YES = /^(yes|y|true|1|כן|v|✓|✔|מאושר|granted)$/i;
 
 export const ImportOptionsSchema = z.object({
   /** Admin confirms all guests in this batch agreed to receive WhatsApp messages. */

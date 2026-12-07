@@ -1,4 +1,4 @@
-import { parsePhoneNumberFromString } from "libphonenumber-js/max";
+﻿import { parsePhoneNumberFromString } from "libphonenumber-js";
 
 export type PhoneResult = { ok: true; e164: string } | { ok: false; error: string };
 
