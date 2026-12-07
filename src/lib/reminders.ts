@@ -13,6 +13,8 @@ import { audit } from "./audit";
 import { getSettings, type ReminderRule, type Settings } from "./settings";
 import { queueOutbound } from "./whatsapp/outbound";
 import { buildReminderPayload } from "./invitations";
+import { env, whatsappSendingEnabled } from "./env";
+import { weddingIsOver } from "./rsvp/time";
 
 const MIN_GAP_MS = 20 * 60 * 60 * 1000;
 const SEND_FROM_HOUR = 9;
@@ -48,11 +50,19 @@ export function deadlinePassed(deadline: string, now: Date): boolean {
   return now.getTime() > Date.UTC(+m[1], +m[2] - 1, +m[3], 21, 59); // end of day, Israel time
 }
 
+/**
+ * A due rule is only sent if it became due recently. After a long pause (worker stopped for
+ * weeks, reminders disabled, server restored from a backup) old rules are dropped instead of
+ * reaching guests out of context.
+ */
+export const MAX_REMINDER_LATENESS_MS = 48 * 3_600_000;
+
 /** Which rule (index) should fire now for this guest, if any. Only the latest due rule fires; missed older ones are skipped. */
-export function dueRuleIndex(guest: Pick<Guest, "invitedAt" | "lastReminderAt" | "reminderCount">, s: Pick<Settings, "reminderSchedule" | "rsvpDeadline">, now: Date): number | null {
+export function dueRuleIndex(guest: Pick<Guest, "invitedAt" | "lastReminderAt" | "reminderCount">, s: Pick<Settings, "reminderSchedule" | "rsvpDeadline"> & { weddingDate?: string }, now: Date): number | null {
   if (!guest.invitedAt) return null;
   if (guest.lastReminderAt && now.getTime() - guest.lastReminderAt.getTime() < MIN_GAP_MS) return null;
   if (deadlinePassed(s.rsvpDeadline, now)) return null;
+  if (s.weddingDate && weddingIsOver(s.weddingDate, now)) return null;
   const due = s.reminderSchedule
     .map((rule, index) => ({ index, at: ruleDueAt(rule, guest.invitedAt!, s.rsvpDeadline) }))
     .filter((r): r is { index: number; at: Date } => r.at !== null && r.at <= now && r.at > guest.invitedAt!)
@@ -60,12 +70,15 @@ export function dueRuleIndex(guest: Pick<Guest, "invitedAt" | "lastReminderAt" |
   if (due.length === 0) return null;
   // Number of reminders already sent = how many due rules are "used up".
   if (guest.reminderCount >= due.length) return null;
-  return due[due.length - 1].index;
+  const latest = due[due.length - 1];
+  if (now.getTime() - latest.at.getTime() > MAX_REMINDER_LATENESS_MS) return null;
+  return latest.index;
 }
 
 export async function scheduleReminders(now = new Date(), opts: { ignoreQuietHours?: boolean } = {}): Promise<number> {
+  if (env().REMINDERS === "disabled" || !whatsappSendingEnabled()) return 0;
   const settings = await getSettings();
-  if (settings.messagingPaused) return 0;
+  if (settings.messagingPaused || !settings.remindersEnabled) return 0;
   if (!opts.ignoreQuietHours && isQuietTime(now)) return 0;
 
   const candidates = await prisma.guest.findMany({
@@ -75,6 +88,8 @@ export async function scheduleReminders(now = new Date(), opts: { ignoreQuietHou
       humanTakeover: false,
       invitedAt: { not: null },
       inviteStatus: { in: ["SENT", "DELIVERED", "READ"] },
+      // The website flow needs a working personal link – never remind with a revoked one.
+      ...(settings.guestFlow === "chatbot" ? {} : { rsvpToken: { not: null } }),
     },
   });
 

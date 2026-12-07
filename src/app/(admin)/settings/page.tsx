@@ -8,14 +8,16 @@ type Form = Omit<Settings, "id" | "updatedAt">;
 
 export default function SettingsPage() {
   const [form, setForm] = useState<Form | null>(null);
+  const [baseUrl, setBaseUrl] = useState("");
   const [flash, setFlash] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    api<{ settings: Settings }>("/api/settings").then(({ settings }) => {
+    api<{ settings: Settings; baseUrl: string }>("/api/settings").then(({ settings, baseUrl }) => {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { id, updatedAt, ...rest } = settings;
       setForm(rest);
+      setBaseUrl(baseUrl);
     });
   }, []);
 
@@ -37,14 +39,22 @@ export default function SettingsPage() {
     }
   }
 
-  async function upload(file: File) {
+  async function upload(file: File, key: "invitationImageUrl" | "coverImageUrl" = "invitationImageUrl") {
     const fd = new FormData();
     fd.set("file", file);
     const res = await fetch("/api/settings/image", { method: "POST", body: fd });
     const data = await res.json();
     if (!res.ok) setFlash({ kind: "error", text: data.error });
-    else set("invitationImageUrl", data.url);
+    else set(key, data.url);
   }
+  const color = (k: "themeBackground" | "themeSurface" | "themePrimary" | "themeAccent", label: string) => (
+    <Field label={label}>
+      <div className="flex items-center gap-2">
+        <input type="color" value={form[k]} onChange={(e) => set(k, e.target.value)} className="h-9 w-12 cursor-pointer rounded border border-stone-300" aria-label={label} />
+        <Input dir="ltr" value={form[k]} onChange={(e) => set(k, e.target.value)} className="w-28" />
+      </div>
+    </Field>
+  );
 
   const setRule = (i: number, rule: ReminderRule) => set("reminderSchedule", form.reminderSchedule.map((r, j) => (i === j ? rule : r)));
 
@@ -78,11 +88,14 @@ export default function SettingsPage() {
           <Field label="כתובת">
             <Input value={form.venueAddress} onChange={(e) => set("venueAddress", e.target.value)} />
           </Field>
-          <Field label="קישור Waze / Google Maps" className="sm:col-span-2">
-            <Input dir="ltr" value={form.mapsLink} onChange={(e) => set("mapsLink", e.target.value)} placeholder="https://waze.com/ul?..." />
+          <Field label="קישור Waze (לא חובה)" hint="ריק = חיפוש לפי הכתובת">
+            <Input dir="ltr" value={form.wazeLink} onChange={(e) => set("wazeLink", e.target.value)} placeholder="https://waze.com/ul?..." />
           </Field>
-          <Field label="מועד אחרון לאישור הגעה">
-            <Input type="date" value={form.rsvpDeadline} onChange={(e) => set("rsvpDeadline", e.target.value)} />
+          <Field label="קישור Google Maps (לא חובה)" hint="ריק = חיפוש לפי הכתובת">
+            <Input dir="ltr" value={form.googleMapsLink} onChange={(e) => set("googleMapsLink", e.target.value)} placeholder="https://maps.app.goo.gl/..." />
+          </Field>
+          <Field label="מועד אחרון לאישור הגעה" hint="עד סוף היום הזה אורחים יכולים לאשר ולעדכן באתר">
+            <Input type="date" value={form.rsvpDeadline} onChange={(e) => set("rsvpDeadline", e.target.value)} data-testid="deadline" />
           </Field>
           <label className="flex items-center gap-2 pt-6 text-sm">
             <input type="checkbox" checked={form.childrenInvited} onChange={(e) => set("childrenInvited", e.target.checked)} />
@@ -91,9 +104,95 @@ export default function SettingsPage() {
         </div>
       </Card>
 
+      <Card
+        title="אתר אישורי ההגעה"
+        actions={
+          <a href="/rsvp/preview" target="_blank" rel="noreferrer" data-testid="preview-link">
+            <Button type="button">↗ תצוגה מקדימה</Button>
+          </a>
+        }
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="אופן אישור ההגעה" hint="ברירת המחדל: כל אורח/ת מקבל/ת קישור אישי לאתר. הבוט בוואטסאפ הוא אפשרות ישנה ואינו נדרש.">
+            <Select className="w-full" value={form.guestFlow} onChange={(e) => set("guestFlow", e.target.value)} data-testid="guest-flow">
+              <option value="website">קישור אישי לאתר (מומלץ)</option>
+              <option value="chatbot">שיחה עם בוט בוואטסאפ (ישן)</option>
+            </Select>
+          </Field>
+          <Field label="שלב" hint="&quot;שמרו את התאריך&quot; שואל שאלה לא מחייבת – התשובות נשמרות בנפרד ואינן נספרות כאישור הגעה.">
+            <Select className="w-full" value={form.rsvpPhase} onChange={(e) => set("rsvpPhase", e.target.value)} data-testid="rsvp-phase">
+              <option value="RSVP">אישור הגעה רשמי</option>
+              <option value="SAVE_THE_DATE">שמרו את התאריך</option>
+            </Select>
+          </Field>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={form.publicRsvpEnabled} onChange={(e) => set("publicRsvpEnabled", e.target.checked)} data-testid="public-rsvp-enabled" />
+            אורחים יכולים לשלוח ולעדכן תשובות באתר
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={form.showCountdown} onChange={(e) => set("showCountdown", e.target.checked)} />
+            הצגת ספירה לאחור
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={form.askDietary} onChange={(e) => set("askDietary", e.target.checked)} data-testid="ask-dietary" />
+            שדה העדפות תזונתיות
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={form.askNotes} onChange={(e) => set("askNotes", e.target.checked)} />
+            שדה הערות ובקשות מיוחדות
+          </label>
+        </div>
+      </Card>
+
+      <Card title="תוכן ועיצוב האתר">
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="כותרת עליונה" hint='ריק = "מתחתנים"'>
+              <Input value={form.websiteHeadline} onChange={(e) => set("websiteHeadline", e.target.value)} maxLength={120} />
+            </Field>
+            <Field label="ברכה אישית" hint='{name} יוחלף בשם הפרטי של האורח/ת. ריק = "{name}, נשמח לחגוג איתך!"'>
+              <Input value={form.websiteGreeting} onChange={(e) => set("websiteGreeting", e.target.value)} maxLength={300} data-testid="website-greeting" />
+            </Field>
+          </div>
+          <Field label="טקסט פתיחה">
+            <Textarea rows={3} value={form.websiteIntro} onChange={(e) => set("websiteIntro", e.target.value)} maxLength={1500} />
+          </Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="תודה למגיעים" hint='ריק = "מחכים לחגוג איתכם!"'>
+              <Textarea rows={2} value={form.thankYouAttending} onChange={(e) => set("thankYouAttending", e.target.value)} maxLength={600} />
+            </Field>
+            <Field label="תודה למי שלא יגיעו">
+              <Textarea rows={2} value={form.thankYouDeclined} onChange={(e) => set("thankYouDeclined", e.target.value)} maxLength={600} />
+            </Field>
+          </div>
+          <Field label="טקסט תחתון">
+            <Textarea rows={2} value={form.websiteFooter} onChange={(e) => set("websiteFooter", e.target.value)} maxLength={600} />
+          </Field>
+          <Field label="תמונת רקע עליונה (לא חובה)" hint="JPG או PNG עד 5MB">
+            <div className="flex flex-wrap items-center gap-3">
+              <Input type="file" accept="image/jpeg,image/png" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0], "coverImageUrl")} className="max-w-xs" />
+              <Input dir="ltr" value={form.coverImageUrl} onChange={(e) => set("coverImageUrl", e.target.value)} placeholder="או קישור https://..." className="max-w-sm" />
+            </div>
+          </Field>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {color("themeBackground", "רקע (שנהב)")}
+            {color("themeSurface", "כרטיסים (קרם)")}
+            {color("themePrimary", "צבע ראשי (זית)")}
+            {color("themeAccent", "הדגשה (זהב)")}
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => setForm({ ...form, themeBackground: "#FBF8F1", themeSurface: "#F3EDE1", themePrimary: "#6B7353", themeAccent: "#B8975A" })}
+          >
+            איפוס לצבעי ברירת המחדל
+          </Button>
+        </div>
+      </Card>
+
       <Card title="ההזמנה">
         <div className="space-y-3">
-          <Field label="הודעה אישית בהזמנה" hint="מופיעה בהזמנה (פרמטר {{6}} בתבנית). שורה אחת מומלצת.">
+          <Field label="הודעה אישית בהזמנה (בוט ישן בלבד)" hint="מופיעה בתבנית הבוט הישנה (פרמטר {{6}}).">
             <Textarea rows={2} value={form.customInviteMessage} onChange={(e) => set("customInviteMessage", e.target.value)} />
           </Field>
           <Field label="תמונת ההזמנה" hint="JPG או PNG עד 5MB. בעת שליחה אמיתית התמונה חייבת להיות נגישה מהאינטרנט (APP_BASE_URL).">
@@ -111,7 +210,11 @@ export default function SettingsPage() {
 
       <Card title="תזכורות">
         <div className="space-y-2">
-          <p className="text-sm text-stone-500">נשלחות רק לאורחים שהוזמנו, לא ענו או לא בטוחים, ונתנו הסכמה. לא נשלחות בלילה ובשבת, ולא יותר מאחת ביום.</p>
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input type="checkbox" checked={form.remindersEnabled} onChange={(e) => set("remindersEnabled", e.target.checked)} data-testid="reminders-enabled" />
+            תזכורות אוטומטיות פעילות
+          </label>
+          <p className="text-sm text-stone-500">נשלחות רק לאורחים שהוזמנו, לא ענו או לא בטוחים, ונתנו הסכמה – עם הקישור האישי. לא נשלחות בלילה ובשבת, לא יותר מאחת ביום, ותזכורת שהתאחרה ביותר מ-48 שעות (למשל אחרי שהשרת היה כבוי) מדולגת.</p>
           {form.reminderSchedule.map((r, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2">
               <span className="text-sm">תזכורת {i + 1}:</span>
@@ -142,6 +245,27 @@ export default function SettingsPage() {
           <Field label="שם תבנית התזכורת">
             <Input dir="ltr" value={form.reminderTemplateName} onChange={(e) => set("reminderTemplateName", e.target.value)} />
           </Field>
+          <Field label="שם תבנית &quot;שמרו את התאריך&quot;">
+            <Input dir="ltr" value={form.saveTheDateTemplateName} onChange={(e) => set("saveTheDateTemplateName", e.target.value)} />
+          </Field>
+          <Field label="שם תבנית אישור סופי">
+            <Input dir="ltr" value={form.finalTemplateName} onChange={(e) => set("finalTemplateName", e.target.value)} />
+          </Field>
+          <div className="space-y-2 sm:col-span-3">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={form.templateUrlButton} onChange={(e) => set("templateUrlButton", e.target.checked)} />
+              לתבניות יש כפתור אתר דינמי (הכפתור הראשון בתבנית)
+            </label>
+            {form.templateUrlButton && (
+              <p className="text-xs text-stone-500">
+                בהגדרת התבנית ב-Meta: כפתור &quot;Visit website&quot; מסוג Dynamic עם הכתובת <span dir="ltr" className="font-mono">{baseUrl}/rsvp/{"{{1}}"}</span>
+              </p>
+            )}
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={form.templateLinkInBody} onChange={(e) => set("templateLinkInBody", e.target.checked)} />
+              הקישור האישי מופיע גם בגוף ההודעה (הפרמטר האחרון, {"{{4}}"})
+            </label>
+          </div>
           <Field label="שפת התבניות">
             <Input dir="ltr" value={form.templateLanguage} onChange={(e) => set("templateLanguage", e.target.value)} />
           </Field>
@@ -180,8 +304,13 @@ function PrivacyCard() {
   return (
     <Card title="פרטיות ונתונים">
       <div className="space-y-3 text-sm">
-        <p className="text-stone-600">ייצוא מלא של כל הנתונים (JSON) או מחיקה לצמיתות של כל המידע האישי של האורחים. פעולות אלו נרשמות ביומן.</p>
+        <p className="text-stone-600">
+          גיבוי מלא (כולל תמונות) לשחזור עם <span dir="ltr" className="font-mono">npm run db:restore</span>, ייצוא נתונים (JSON) או מחיקה לצמיתות של כל המידע האישי של האורחים. פעולות אלו נרשמות ביומן.
+        </p>
         <div className="flex flex-wrap gap-2">
+          <a href="/api/backup">
+            <Button type="button" data-testid="download-backup">💾 הורדת גיבוי מלא</Button>
+          </a>
           <a href="/api/data">
             <Button type="button">⬇️ ייצוא כל הנתונים</Button>
           </a>

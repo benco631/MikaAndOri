@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { env, liveWhatsAppSendingEnabled } from "@/lib/env";
+import { env, liveWhatsAppSendingEnabled, whatsappSendingEnabled } from "@/lib/env";
 import { getSettings, coupleNames } from "@/lib/settings";
 import { NavLinks, PauseToggle, LogoutButton } from "./shell";
 
@@ -42,7 +42,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           ) : (
             <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900">⚠️ מצב Cloud ללא אישור שליחה – הודעות לא יישלחו</span>
           )}
-          <span className="rounded-full bg-stone-100 px-3 py-1 text-xs text-stone-700">הבנת שפה: {e.NLU_MODE === "claude" ? "Claude" : "חוקים מקומיים"}</span>
+          {settings.guestFlow === "chatbot" ? (
+            <span className="rounded-full bg-stone-100 px-3 py-1 text-xs text-stone-700">בוט וואטסאפ (ישן) · הבנת שפה: {e.NLU_MODE === "claude" ? "Claude" : "חוקים מקומיים"}</span>
+          ) : (
+            <span className="rounded-full bg-stone-100 px-3 py-1 text-xs text-stone-700">🌿 אישור הגעה בקישור אישי לאתר</span>
+          )}
+          {!whatsappSendingEnabled() && <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900">שליחת וואטסאפ כבויה – האתר פעיל</span>}
           <div className="ms-auto">
             <PauseToggle initialPaused={settings.messagingPaused} />
           </div>

@@ -4,10 +4,12 @@ import { buildInboundButtonPayload, buildInboundTextPayload } from "@/lib/whatsa
 import { drainQueue } from "@/lib/queue/handlers";
 import { resetRateLimits } from "@/lib/rate-limit";
 
-export async function resetDb() {
+export async function resetDb(opts: { flow?: "website" | "chatbot" } | unknown = {}) {
   if (!/test/i.test(process.env.DATABASE_URL ?? "")) throw new Error("not a test database");
+  // vitest passes its test context when resetDb is used directly as a hook, so only trust a plain {flow}.
+  const flow = opts && typeof opts === "object" && "flow" in opts && (opts as { flow?: string }).flow === "chatbot" ? "chatbot" : "website";
   await prisma.$executeRawUnsafe(
-    `TRUNCATE "Message", "Guest", "Job", "AuditLog", "UsageCounter", "WebhookEvent", "WeddingSettings", "SystemState" RESTART IDENTITY CASCADE`,
+    `TRUNCATE "Message", "Guest", "Job", "AuditLog", "UsageCounter", "WebhookEvent", "WeddingSettings", "SystemState", "Campaign", "CampaignRecipient", "RsvpResponse" RESTART IDENTITY CASCADE`,
   );
   await prisma.weddingSettings.create({
     data: {
@@ -21,6 +23,7 @@ export async function resetDb() {
       mapsLink: "https://waze.com/ul?q=example",
       rsvpDeadline: "2027-06-01",
       childrenInvited: true,
+      guestFlow: flow,
     },
   });
   resetRateLimits();

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { computeStats } from "@/lib/stats";
 import { getSettings, formatHebrewDate, coupleNames } from "@/lib/settings";
 import { prisma } from "@/lib/db";
+import { AutoRefresh } from "./shell";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,17 @@ function Stat({ label, value, sub, tone = "default", href, testId }: { label: st
   return href ? <Link href={href}>{body}</Link> : body;
 }
 
+function MiniStat({ label, value, testId }: { label: string; value: number; testId?: string }) {
+  return (
+    <div>
+      <dt className="text-stone-500">{label}</dt>
+      <dd className="ltr-num mt-1 text-start text-2xl font-bold" data-testid={testId}>
+        {value}
+      </dd>
+    </div>
+  );
+}
+
 export default async function Dashboard() {
   const [s, settings] = await Promise.all([computeStats(), getSettings()]);
   const attention = await prisma.guest.findMany({ where: { needsAttention: true }, orderBy: { updatedAt: "desc" }, take: 8 });
@@ -32,6 +44,7 @@ export default async function Dashboard() {
 
   return (
     <div className="space-y-6">
+      <AutoRefresh intervalMs={15_000} />
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="text-2xl font-bold">לוח בקרה</h1>
@@ -60,6 +73,43 @@ export default async function Dashboard() {
         <Stat label="שליחות שנכשלו" value={s.failedDeliveries} sub={`${s.failedMessages} הודעות שנכשלו בסה״כ`} tone={s.failedDeliveries ? "red" : "default"} href="/guests?invite=FAILED" />
         <Stat label="דורשים טיפול" value={s.needsAttention} tone={s.needsAttention ? "amber" : "default"} href="/guests?attention=1" />
         <Stat label="ללא הסכמה / הוסרו" value={`${s.noConsent} / ${s.optedOut}`} sub="לא יקבלו הזמנות ותזכורות" />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
+        <section className="rounded-2xl border border-stone-200 bg-white shadow-sm" data-testid="website-stats">
+          <h2 className="border-b border-stone-100 px-5 py-3 font-semibold">אתר אישורי ההגעה</h2>
+          <dl className="grid grid-cols-2 gap-4 p-5 text-sm sm:grid-cols-3">
+            <MiniStat label="עם קישור פעיל" value={s.website.withLink} />
+            <MiniStat label="פתחו את הקישור" value={s.website.opened} testId="stat-opened" />
+            <MiniStat label="ענו באתר" value={s.website.answeredOnline} testId="stat-answered-online" />
+            <MiniStat label="העדפות תזונתיות" value={s.website.dietaryRequests} />
+            <MiniStat label="הערות ובקשות" value={s.website.guestMessages} />
+            <div>
+              <dt className="text-stone-500">עדכון אחרון</dt>
+              <dd className="mt-1 font-medium">{s.website.lastSubmissionAt ? s.website.lastSubmissionAt.toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "—"}</dd>
+            </div>
+          </dl>
+          <div className="flex flex-wrap items-center gap-3 border-t border-stone-100 px-5 py-3 text-sm">
+            <a className="text-brand-600 underline" href="/rsvp/preview" target="_blank" rel="noreferrer">
+              ↗ תצוגה מקדימה של האתר
+            </a>
+            <span className="text-stone-500">
+              {settings.rsvpPhase === "SAVE_THE_DATE" ? "שלב: שמרו את התאריך" : "שלב: אישור הגעה"} · {settings.publicRsvpEnabled ? "פתוח לתשובות" : "סגור לתשובות"}
+            </span>
+          </div>
+        </section>
+        <section className="rounded-2xl border border-stone-200 bg-white shadow-sm" data-testid="std-stats">
+          <h2 className="border-b border-stone-100 px-5 py-3 font-semibold">
+            שמרו את התאריך <span className="text-xs font-normal text-stone-500">(הערכה בלבד – לא נספר באישורי ההגעה)</span>
+          </h2>
+          <dl className="grid grid-cols-2 gap-4 p-5 text-sm sm:grid-cols-3">
+            <MiniStat label="משתדלים להגיע" value={s.saveTheDate.likely} testId="stat-std-likely" />
+            <MiniStat label="אנשים (הערכה)" value={s.saveTheDate.likelyPeople} testId="stat-std-people" />
+            <MiniStat label="כנראה שלא" value={s.saveTheDate.unlikely} />
+            <MiniStat label="לא יודעים" value={s.saveTheDate.unsure} />
+            <MiniStat label="לא ענו" value={s.saveTheDate.noAnswer} />
+          </dl>
+        </section>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-5 [&>*]:min-w-0">

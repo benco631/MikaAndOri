@@ -35,3 +35,191 @@ body {
   outline: 2px solid var(--color-brand-500);
   outline-offset: 2px;
 }
+
+/* ───────────── Public RSVP website ───────────── */
+@theme inline {
+  --font-display: var(--rsvp-display), "Frank Ruhl Libre", "David", Georgia, serif;
+  --font-body: var(--rsvp-body), "Assistant", "Segoe UI", Arial, sans-serif;
+}
+
+.rsvp-shell {
+  background: var(--bg);
+  color: #3d3a30;
+  --ink-soft: color-mix(in srgb, #3d3a30 70%, var(--bg));
+}
+.rsvp-shell :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.rsvp-card {
+  background: color-mix(in srgb, var(--surface) 55%, white);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-radius: 1.75rem;
+  box-shadow: 0 1px 2px rgb(60 50 20 / 4%), 0 18px 40px -24px rgb(60 50 20 / 25%);
+}
+
+.rsvp-ornament {
+  position: relative;
+  width: 9rem;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+}
+.rsvp-ornament::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--accent);
+  background: var(--bg);
+  transform: translate(50%, -50%) rotate(45deg);
+}
+
+.rsvp-gold {
+  color: var(--accent);
+}
+
+.rsvp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  padding: 0.8rem 1.4rem;
+  font-weight: 600;
+  transition: transform 0.15s ease, background-color 0.2s ease, box-shadow 0.2s ease, color 0.2s ease;
+}
+.rsvp-btn:active {
+  transform: scale(0.97);
+}
+.rsvp-btn-primary {
+  background: var(--primary);
+  color: #fffdf7;
+  box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--primary) 80%, transparent);
+}
+.rsvp-btn-primary:hover {
+  background: color-mix(in srgb, var(--primary) 88%, black);
+}
+.rsvp-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.rsvp-btn-outline {
+  border: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
+  color: var(--primary);
+  background: color-mix(in srgb, white 55%, transparent);
+}
+.rsvp-btn-outline:hover {
+  background: color-mix(in srgb, var(--primary) 8%, white);
+}
+
+.rsvp-choice {
+  border: 1.5px solid color-mix(in srgb, var(--primary) 22%, transparent);
+  background: color-mix(in srgb, white 70%, transparent);
+  border-radius: 1.1rem;
+  transition: all 0.2s ease;
+}
+.rsvp-choice[aria-checked="true"] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 9%, white);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent);
+}
+
+.rsvp-counter-btn {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 9999px;
+  border: 1.5px solid color-mix(in srgb, var(--primary) 40%, transparent);
+  color: var(--primary);
+  font-size: 1.5rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: white;
+  transition: all 0.15s ease;
+  touch-action: manipulation;
+}
+.rsvp-counter-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 10%, white);
+}
+.rsvp-counter-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+.rsvp-counter-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.rsvp-input {
+  width: 100%;
+  border-radius: 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);
+  background: white;
+  padding: 0.75rem 1rem;
+  font-size: 1rem;
+}
+.rsvp-input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+@keyframes rsvp-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes rsvp-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.rsvp-fade {
+  animation: rsvp-fade-up 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.rsvp-delay-1 {
+  animation-delay: 0.15s;
+}
+.rsvp-delay-2 {
+  animation-delay: 0.3s;
+}
+.rsvp-delay-3 {
+  animation-delay: 0.45s;
+}
+.rsvp-pop {
+  animation: rsvp-pop 0.3s ease;
+}
+.rsvp-reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.9s ease, transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.rsvp-reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rsvp-fade,
+  .rsvp-pop {
+    animation: none;
+  }
+  .rsvp-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}

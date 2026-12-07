@@ -20,7 +20,7 @@ The app refuses to start in cloud mode while `WHATSAPP_APP_SECRET` or `WHATSAPP_
 ## 2. Message templates
 
 Invitations and reminders reach guests who haven't written to you in the last 24 hours, so they **must** be approved templates.
-In WhatsApp Manager → **Message templates** → create the two templates below (language **Hebrew `he`**).
+In WhatsApp Manager → **Message templates** → create the templates below (language **Hebrew `he`**): the four link templates for the default website flow, or the two legacy templates for the chatbot flow.
 
 > **Category: expect Marketing.** Meta approves a template as *Utility* only if it is non-promotional **and** tied to something the recipient asked for or a transaction. A wedding invitation the guest did not request will most likely be approved (or re-categorised) as **Marketing**. In practice that means:
 > * marketing per-message rates (Israel has its own rate card line);
@@ -28,9 +28,36 @@ In WhatsApp Manager → **Message templates** → create the two templates below
 > * a guest can turn off marketing messages from businesses (error **131050**). Call them instead.
 >
 > Submitting as Utility is fine. If Meta disagrees, the template is approved as Marketing.
-The names and language must match the Settings page (`wedding_invitation`, `wedding_reminder`, `he`).
+The names and language must match the Settings page. The campaigns page (📨 קמפיינים) shows the exact body text and parameters for the selected kind, ready to copy.
 
-### `wedding_invitation`
+### Website flow (default): four link templates
+
+Every template has the same button:
+
+* **Button:** *Visit website*, type **Dynamic**, title `לאישור הגעה`, URL `https://YOUR_DOMAIN/rsvp/{{1}}`. Use the same domain as `APP_BASE_URL`. For the sample value, use any 43-character string.
+* The app sends only the guest's token as the button parameter (`sub_type: "url"`, `index: "0"`). The full link never appears in the button parameter.
+* If you also keep **"קישור בגוף ההודעה"** on in Settings, the body gets a 4th parameter with the full link (shown below as `{{4}}`). If you turn it off, remove `{{4}}` from the body. If you turn off the URL button in Settings, create the template without the button.
+
+| Kind | Settings name (default) | Header | Body |
+|---|---|---|---|
+| Save the Date | `wedding_save_the_date` | Image (optional) | `שלום {{1}}! 💍` / `{{2}} מתחתנים ב{{3}} – שמרו את התאריך!` / `נשמח לדעת אם תוכלו להגיע: {{4}}` |
+| Official invitation | `wedding_invitation` | Image | `שלום {{1}}! 💍` / `{{2}} שמחים להזמין אותך לחתונה שלהם ב{{3}}.` / `לאישור הגעה ולכל הפרטים: {{4}}` |
+| Final confirmation | `wedding_final_confirmation` | none | `היי {{1}} 😊` / `החתונה של {{2}} מתקרבת ({{3}}).` / `נשמח לאישור סופי של מספר המגיעים: {{4}}` |
+| Reminder | `wedding_reminder` | none | `היי {{1}} 😊` / `רק מזכירים – נשמח לאישור הגעה לחתונה של {{2}} עד {{3}}: {{4}}` |
+
+(`/` = new line.) Parameters: {{1}} guest first name, {{2}} couple names, {{3}} the date, or date and time for the invitation, or the RSVP deadline for the reminder, {{4}} the personal link.
+
+The image header is sent only when an invitation image is set. If you create the Save the Date template without an image, leave the image empty, or the parameters will not match.
+
+Example of the button component the app sends (from Meta's *Send message templates* reference):
+
+```json
+{ "type": "button", "sub_type": "url", "index": "0", "parameters": [{ "type": "text", "text": "<token>" }] }
+```
+
+### Legacy chatbot flow (optional): `wedding_invitation`
+
+Use this template only if you switch Settings → "אתר אישורי ההגעה" → flow to **chatbot**.
 
 * **Header:** Image (sample: your invitation image)
 * **Body** (6 parameters, in this order):
@@ -51,7 +78,7 @@ The quick-reply payloads (`rsvp_yes`, `rsvp_no`, `rsvp_maybe`) are attached auto
 
 > If you omit the image header, leave the invitation image empty in Settings. The parameters sent must match the approved template exactly, or Meta rejects the message.
 
-### `wedding_reminder`
+### Legacy chatbot flow: `wedding_reminder`
 
 ```
 היי {{1}} 😊
@@ -96,12 +123,16 @@ Recommended order:
 1. Set `WHATSAPP_MODE=cloud` and leave `WHATSAPP_LIVE_SEND_APPROVED` **empty**. Restart, then run the connection check.
 2. Send a message from your phone to the business number. The page should show "webhook התקבל".
 3. Add your number to the test list, and add yourself as a guest with consent.
-4. Set `WHATSAPP_LIVE_SEND_APPROVED=yes` and restart. Send the test message, then invite yourself (type `שלח 1`) and go through the whole conversation.
+4. Set `WHATSAPP_LIVE_SEND_APPROVED=yes` and restart. Send the test message, then invite yourself (type `שלח 1`), open the link in the message and answer on the website.
 5. Turn off test mode. Invite a small group first, then everyone.
 
 Messages created while in simulator mode are stamped and **never** sent after switching to cloud mode. Stale simulator data cannot leak to real guests.
 
-To stop everything at any time: click the pause button at the top of the dashboard, or set `WHATSAPP_LIVE_SEND_APPROVED=` and restart.
+To stop everything at any time, do one of these:
+
+* click the pause button at the top of the dashboard;
+* set `WHATSAPP_SENDING=disabled` and restart. Nothing is sent, and the RSVP website keeps working;
+* set `WHATSAPP_LIVE_SEND_APPROVED=` and restart.
 
 ## Limits and pricing to know (Meta documentation, reviewed December 2026)
 

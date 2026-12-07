@@ -49,7 +49,57 @@ export const SKIP_REASON: Record<string, string> = {
   outside_24h_window: "לא נשלח – מחוץ לחלון 24 השעות",
   human_takeover: "לא נשלח – השיחה בטיפול ידני",
   no_guest: "לא נשלח",
+  stale: "לא נשלח – ההודעה המתינה זמן רב מדי ואינה רלוונטית עוד",
+  wedding_over: "לא נשלח – תאריך החתונה עבר",
+  test_mode: "לא נשלח – מצב בדיקה (המספר אינו ברשימת הבדיקה)",
+  created_in_simulator: "לא נשלח – נוצר במצב סימולציה",
 };
+
+export const STD: Record<string, { label: string; color: "green" | "red" | "amber" | "gray" }> = {
+  PENDING: { label: "לא ענה/תה", color: "gray" },
+  CONFIRMED: { label: "משתדלים להגיע", color: "green" },
+  DECLINED: { label: "כנראה שלא", color: "red" },
+  UNDECIDED: { label: "לא יודעים", color: "amber" },
+};
+
+export const CAMPAIGN_KIND: Record<string, { label: string; icon: string }> = {
+  SAVE_THE_DATE: { label: "שמרו את התאריך", icon: "📅" },
+  INVITATION: { label: "הזמנה רשמית", icon: "💌" },
+  FINAL_CONFIRMATION: { label: "אישור הגעה סופי", icon: "✅" },
+  REMINDER: { label: "תזכורת", icon: "🔔" },
+};
+
+export const RESPONSE_SOURCE: Record<string, string> = { web: "אתר", admin: "מנהל/ת", whatsapp: "וואטסאפ (בוט)" };
+
+export const SKIP_OUTCOME: Record<string, string> = {
+  "skipped:opted_out": "ביקש/ה הסרה",
+  "skipped:no_consent": "אין הסכמה",
+  "skipped:no_link": "אין קישור פעיל",
+  "skipped:already_sent": "כבר נשלח",
+};
+
+/** Personal RSVP link for display/copy (base = APP_BASE_URL, the public address). */
+export function guestLink(base: string, token: string | null | undefined): string | null {
+  return token ? `${base.replace(/\/$/, "")}/rsvp/${token}` : null;
+}
+
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Clipboard API needs a secure context; fall back to a temporary textarea.
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  }
+}
 
 export function formatPhone(e164: string) {
   const m = /^\+972(5\d)(\d{3})(\d{4})$/.exec(e164);

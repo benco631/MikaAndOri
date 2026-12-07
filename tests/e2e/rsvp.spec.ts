@@ -91,7 +91,7 @@ test("dashboard reflects the confirmed numbers", async ({ page }) => {
 test("manual RSVP edit and takeover on the guest page", async ({ page }) => {
   await login(page);
   await page.goto("/guests");
-  await page.getByRole("link", { name: "יוסי לוי" }).click();
+  await page.getByRole("link", { name: "יוסי לוי", exact: true }).click();
   await expect(page.getByTestId("guest-name")).toHaveText("יוסי לוי");
   await page.getByTestId("rsvp-status").selectOption("CONFIRMED");
   await page.getByTestId("rsvp-adults").fill("3");
@@ -139,7 +139,7 @@ test("exports download as Excel and CSV", async ({ page }) => {
 
 test("setup wizard: checklist, safe test mode and a simulated test message", async ({ page }) => {
   await login(page);
-  await page.getByRole("link", { name: "חיבור וואטסאפ" }).first().click();
+  await page.getByRole("link", { name: "חיבור וואטסאפ", exact: true }).first().click();
   await expect(page.getByRole("heading", { name: "חיבור מספר וואטסאפ עסקי" })).toBeVisible();
   await expect(page.getByTestId("setup-checks")).toContainText("מזהה מספר טלפון");
   await expect(page.getByTestId("check-connection")).toBeDisabled(); // simulator mode: nothing to check

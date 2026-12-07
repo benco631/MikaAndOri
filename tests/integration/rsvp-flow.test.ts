@@ -10,7 +10,8 @@ import { createGuest, flushAll, guestPresses, guestSays, outbound, resetDb } fro
 
 const PHONE = "+972501234567";
 
-beforeEach(resetDb);
+// These tests exercise the legacy WhatsApp chatbot flow (optional, off by default).
+beforeEach(() => resetDb({ flow: "chatbot" }));
 
 describe("full RSVP conversation through webhook + worker", () => {
   it("invitation → template button → numbers → summary → confirm", async () => {

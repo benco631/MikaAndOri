@@ -14,6 +14,15 @@ export async function computeStats() {
       children: true,
       totalAttendees: true,
       needsAttention: true,
+      rsvpToken: true,
+      linkFirstOpenedAt: true,
+      rsvpSource: true,
+      rsvpLastSubmittedAt: true,
+      dietary: true,
+      guestMessage: true,
+      stdStatus: true,
+      stdAdults: true,
+      stdChildren: true,
     },
   });
   const failedMessages = await prisma.message.count({ where: { direction: "OUTBOUND", status: "FAILED" } });
@@ -44,6 +53,7 @@ export async function computeStats() {
   }
 
   const sum = (k: "adults" | "children" | "totalAttendees") => confirmed.reduce((a, g) => a + (g[k] ?? 0), 0);
+  const stdLikely = guests.filter((g) => g.stdStatus === "CONFIRMED");
 
   return {
     totalContacts: guests.length,
@@ -65,5 +75,21 @@ export async function computeStats() {
     optedOut: guests.filter((g) => g.consentStatus === "OPTED_OUT").length,
     byInvite: by((g) => g.inviteStatus),
     groups: [...groups.values()].sort((a, b) => b.contacts - a.contacts),
+    /** Save the Date answers – an estimate only, never part of the confirmed numbers above. */
+    saveTheDate: {
+      likely: stdLikely.length,
+      likelyPeople: stdLikely.reduce((a, g) => a + (g.stdAdults ?? 0) + (g.stdChildren ?? 0), 0),
+      unlikely: guests.filter((g) => g.stdStatus === "DECLINED").length,
+      unsure: guests.filter((g) => g.stdStatus === "UNDECIDED").length,
+      noAnswer: guests.filter((g) => g.stdStatus === "PENDING").length,
+    },
+    website: {
+      withLink: guests.filter((g) => g.rsvpToken).length,
+      opened: guests.filter((g) => g.linkFirstOpenedAt).length,
+      answeredOnline: guests.filter((g) => g.rsvpSource === "web").length,
+      dietaryRequests: confirmed.filter((g) => g.dietary).length,
+      guestMessages: guests.filter((g) => g.guestMessage).length,
+      lastSubmissionAt: guests.reduce<Date | null>((a, g) => (g.rsvpLastSubmittedAt && (!a || g.rsvpLastSubmittedAt > a) ? g.rsvpLastSubmittedAt : a), null),
+    },
   };
 }

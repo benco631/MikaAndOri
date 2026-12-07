@@ -9,10 +9,11 @@ export default async function globalSetup() {
   execSync("npx prisma migrate deploy", { env: { ...process.env, DATABASE_URL: url }, stdio: "pipe" });
   const client = new pg.Client({ connectionString: url });
   await client.connect();
-  await client.query(`TRUNCATE "Message", "Guest", "Job", "AuditLog", "UsageCounter", "WebhookEvent", "WeddingSettings" RESTART IDENTITY CASCADE`);
+  await client.query(`TRUNCATE "Message", "Guest", "Job", "AuditLog", "UsageCounter", "WebhookEvent", "WeddingSettings", "Campaign", "CampaignRecipient", "RsvpResponse" RESTART IDENTITY CASCADE`);
+  // rsvp.spec.ts exercises the legacy chatbot flow; website.spec.ts switches to the website flow.
   await client.query(
-    `INSERT INTO "WeddingSettings" (id, "brideName", "groomName", "weddingDate", "weddingTime", "venueName", "venueAddress", "rsvpDeadline", "updatedAt")
-     VALUES (1, 'נועה', 'איתי', '2027-06-10', '19:30', 'גני האירועים', 'רחוב הדוגמה 1', '2027-06-01', now())`,
+    `INSERT INTO "WeddingSettings" (id, "brideName", "groomName", "weddingDate", "weddingTime", "venueName", "venueAddress", "rsvpDeadline", "guestFlow", "updatedAt")
+     VALUES (1, 'נועה', 'איתי', '2027-06-10', '19:30', 'גני האירועים', 'רחוב הדוגמה 1', '2027-06-01', 'chatbot', now())`,
   );
   await client.end();
 }

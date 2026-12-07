@@ -12,9 +12,16 @@ export type OutboundPayload =
       headerImageUrl?: string;
       /** Payloads for the template's quick-reply buttons, in order. */
       buttonPayloads?: string[];
+      /**
+       * Dynamic URL buttons: `index` is the button's position in the approved template, `text` is
+       * the variable suffix appended to the template's URL (https://<domain>/rsvp/{{1}}).
+       */
+      urlButtons?: { index: number; text: string }[];
       /** Human-readable rendering (for the dashboard / simulator only). */
       rendered: string;
       renderedButtons?: string[];
+      /** Rendered website buttons: title + full URL (dashboard / simulator only). */
+      renderedLinks?: { title: string; url: string }[];
     }
   | { type: "image"; url: string; caption?: string };
 

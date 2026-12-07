@@ -29,8 +29,10 @@ Set at least:
 | Variable | Value |
 |---|---|
 | `POSTGRES_PASSWORD` | a long random password (also read by docker compose) |
-| `APP_BASE_URL` | `https://rsvp.example.com` (WhatsApp fetches the invitation image from here) |
-| `TRUST_PROXY` | `yes` behind Caddy/nginx (see above) |
+| `APP_BASE_URL` | `https://rsvp.example.com`. Personal links (`/rsvp/<token>`) are built from it, and WhatsApp fetches the invitation image from here. It must match the URL in the Meta templates' button |
+| `TRUST_PROXY` | `yes` behind Caddy/nginx (see above). Needed for per-client rate limits on the public RSVP pages too |
+| `WHATSAPP_SENDING` | `enabled` (default) or `disabled`. When disabled, nothing is sent and queued messages wait, while the RSVP website keeps working |
+| `REMINDERS` | `enabled` (default) or `disabled`. A server-level off switch for automatic reminders (there is also a switch in Settings) |
 
 In production the app **refuses to start** with the development `SESSION_SECRET` or without `ADMIN_PASSWORD_HASH`. In cloud mode it also refuses the placeholder webhook secrets. Security headers (CSP `frame-ancestors`, HSTS) are added automatically in production.
 | `ADMIN_PASSWORD_HASH` | output of `npm run hash-password -- "long passphrase"` (single-quoted, as printed) |
@@ -60,11 +62,28 @@ docker compose --profile app up -d --build   # migrations run automatically
 
 ## 5. Backups
 
+The app has its own backup format. It is portable between servers and includes the uploaded images:
+
+```bash
+npm run db:backup                                   # → backups/wedding-backup-<time>.json.gz
+npm run db:restore -- backups/wedding-backup-….json.gz            # only into an empty database
+npm run db:restore -- backups/wedding-backup-….json.gz --replace  # overwrite everything
+```
+
+In containers, run these with `docker compose exec web npm run db:backup`. The admin can also download a backup from Settings → פרטיות ונתונים.
+
+A restore never sends messages: anything that was still queued is marked as skipped, and guests' personal links keep working. A plain `pg_dump` also works:
+
 ```bash
 docker compose exec -T db pg_dump -U wedding wedding_rsvp | gzip > backup-$(date +%F).sql.gz
 ```
 
-Also back up the `uploads` volume (the invitation image). The database contains guest personal data: store backups encrypted and delete them after the wedding.
+If you use `pg_dump`, also back up the `uploads` volume (the invitation image). Backups contain guest personal data: store them encrypted and delete them after the wedding.
+
+## Lightweight hosting and long pauses
+
+* **Website only.** With `WHATSAPP_SENDING=disabled`, the app needs only `web` and Postgres. The worker can stay stopped, and guests can still open their links and answer. A small VM, or any Node host with a managed Postgres, is enough.
+* **Resuming after weeks or months.** Old queued messages are dropped when they expire (reminders after 12h, invitations and campaigns after 7 days). Reminder rules that became due more than 48 hours ago are skipped. Nothing automated is sent after the wedding day. So restarting the worker never sends outdated reminders. Check the dashboard, then send a new campaign if needed.
 
 ## 6. Operations
 

@@ -4,12 +4,28 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Guest } from "@/generated/prisma/browser";
 import { Alert, Badge, Button, Field, Input, Modal, Select, api } from "@/components/ui";
-import { CONSENT, INVITE, RSVP, formatPhone, formatTime } from "@/components/labels";
+import { CAMPAIGN_KIND, CONSENT, INVITE, RSVP, copyText, formatPhone, formatTime, guestLink } from "@/components/labels";
 
 type Filters = { q: string; status: string; invite: string; consent: string; group: string; attention: string };
-type InviteReport = { queued: number; alreadyInvited: number; noConsent: number; optedOut: number; notFound: number };
+type InviteReport = { queued: number; alreadyInvited: number; noConsent: number; optedOut: number; notFound: number; noLink?: number };
+type CampaignReport = { queued: number; alreadySent: number; noConsent: number; optedOut: number; noLink: number };
 
-export function GuestsClient({ initial, cloudMode }: { initial: Filters; cloudMode: boolean }) {
+function LinkActions({ guest, baseUrl, onCopied }: { guest: Guest; baseUrl: string; onCopied: (ok: boolean) => void }) {
+  const url = guestLink(baseUrl, guest.rsvpToken);
+  if (!url) return <span className="text-xs text-stone-400" title="הקישור בוטל – אפשר ליצור חדש בכרטיס האורח">בוטל</span>;
+  return (
+    <span className="inline-flex gap-1">
+      <button type="button" className="rounded px-1.5 py-0.5 text-xs text-brand-700 hover:bg-brand-50" onClick={async () => onCopied(await copyText(url))} aria-label={`העתקת הקישור של ${guest.fullName}`} title="העתקת הקישור האישי">
+        🔗 העתקה
+      </button>
+      <a className="rounded px-1.5 py-0.5 text-xs text-stone-600 hover:bg-stone-100" href={`/rsvp/${guest.rsvpToken}`} target="_blank" rel="noreferrer" aria-label={`פתיחת העמוד של ${guest.fullName}`} title="פתיחת עמוד האישור של האורח/ת">
+        ↗
+      </a>
+    </span>
+  );
+}
+
+export function GuestsClient({ initial, cloudMode, baseUrl }: { initial: Filters; cloudMode: boolean; baseUrl: string }) {
   const [filters, setFilters] = useState<Filters>(initial);
   const [guests, setGuests] = useState<Guest[]>([]);
   const [groups, setGroups] = useState<string[]>([]);
@@ -39,6 +55,12 @@ export function GuestsClient({ initial, cloudMode }: { initial: Filters; cloudMo
     return () => clearTimeout(t);
   }, [load, query]);
 
+  // Guests answer on the website at any time – keep the list current without a manual refresh.
+  useEffect(() => {
+    const t = setInterval(() => document.visibilityState === "visible" && load(), 15_000);
+    return () => clearInterval(t);
+  }, [load]);
+
   const set = (k: keyof Filters) => (e: { target: { value: string } }) => setFilters((f) => ({ ...f, [k]: e.target.value }));
   const allSelected = guests.length > 0 && guests.every((g) => selected.has(g.id));
   const toggleAll = () => setSelected(allSelected ? new Set() : new Set(guests.map((g) => g.id)));
@@ -65,6 +87,7 @@ export function GuestsClient({ initial, cloudMode }: { initial: Filters; cloudMo
       if (report.alreadyInvited) parts.push(`כבר הוזמנו: ${report.alreadyInvited}`);
       if (report.noConsent) parts.push(`ללא הסכמה: ${report.noConsent}`);
       if (report.optedOut) parts.push(`הוסרו: ${report.optedOut}`);
+      if (report.noLink) parts.push(`ללא קישור פעיל: ${report.noLink}`);
       setMessage({ kind: report.queued ? "success" : "info", text: parts.join(" · ") });
       setSelected(new Set());
       load();
@@ -72,6 +95,33 @@ export function GuestsClient({ initial, cloudMode }: { initial: Filters; cloudMo
       setMessage({ kind: "error", text: (e as Error).message });
     }
   }
+
+  async function campaign(kind: string) {
+    const ids = [...selected];
+    if (!kind || ids.length === 0) return;
+    const label = CAMPAIGN_KIND[kind]?.label ?? kind;
+    let liveConfirmation: string | undefined;
+    if (cloudMode) {
+      const answer = prompt(`⚠️ שליחה אמיתית בוואטסאפ (${label}) ל-${ids.length} אורחים.\nלאישור הקלידו: שלח ${ids.length}`);
+      if (answer === null) return;
+      liveConfirmation = answer.trim();
+    } else if (!confirm(`לשלוח "${label}" ל-${ids.length} אורחים? (סימולציה – שום הודעה לא יוצאת)`)) return;
+    try {
+      const { report } = await api<{ report: CampaignReport }>("/api/campaigns", { method: "POST", json: { kind, guestIds: ids, liveConfirmation } });
+      const parts = [`${label}: נכנסו לתור ${report.queued}`];
+      if (report.alreadySent) parts.push(`כבר קיבלו: ${report.alreadySent}`);
+      if (report.noConsent) parts.push(`ללא הסכמה: ${report.noConsent}`);
+      if (report.optedOut) parts.push(`הוסרו: ${report.optedOut}`);
+      if (report.noLink) parts.push(`ללא קישור פעיל: ${report.noLink}`);
+      setMessage({ kind: report.queued ? "success" : "info", text: parts.join(" · ") });
+      setSelected(new Set());
+      load();
+    } catch (e) {
+      setMessage({ kind: "error", text: (e as Error).message });
+    }
+  }
+
+  const onCopied = (ok: boolean) => setMessage(ok ? { kind: "success", text: "הקישור האישי הועתק" } : { kind: "error", text: "ההעתקה נכשלה" });
 
   const totals = useMemo(() => {
     const c = guests.filter((g) => g.rsvpStatus === "CONFIRMED");
@@ -152,6 +202,20 @@ export function GuestsClient({ initial, cloudMode }: { initial: Filters; cloudMo
             📨 שליחת הזמנה
           </Button>
           <Button onClick={() => invite(true)}>שליחה חוזרת</Button>
+          <Select
+            value=""
+            onChange={(e) => campaign(e.target.value)}
+            className="text-ink"
+            aria-label="שליחת קמפיין אחר"
+            data-testid="bulk-campaign"
+          >
+            <option value="">שליחת קמפיין אחר…</option>
+            {["SAVE_THE_DATE", "FINAL_CONFIRMATION", "REMINDER"].map((k) => (
+              <option key={k} value={k}>
+                {CAMPAIGN_KIND[k].icon} {CAMPAIGN_KIND[k].label}
+              </option>
+            ))}
+          </Select>
           <Button variant="ghost" className="text-white hover:bg-white/10" onClick={() => setSelected(new Set())}>
             ביטול בחירה
           </Button>
@@ -190,7 +254,11 @@ export function GuestsClient({ initial, cloudMode }: { initial: Filters; cloudMo
                 <Badge color={INVITE[g.inviteStatus].color}>{INVITE[g.inviteStatus].label}</Badge>
               </div>
               {g.needsAttention && g.attentionReason && <div className="mt-1 text-xs text-amber-800">{g.attentionReason}</div>}
+              {g.rsvpLastSubmittedAt && <div className="mt-1 text-xs text-stone-500">עודכן באתר: {formatTime(g.rsvpLastSubmittedAt)}</div>}
             </Link>
+            <div className="shrink-0 self-start">
+              <LinkActions guest={g} baseUrl={baseUrl} onCopied={onCopied} />
+            </div>
           </div>
         ))}
         {!loading && guests.length === 0 && (
@@ -207,7 +275,7 @@ export function GuestsClient({ initial, cloudMode }: { initial: Filters; cloudMo
               <th className="w-10 px-3 py-2">
                 <input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="בחירת הכל" />
               </th>
-              {["שם", "טלפון", "קבוצה", "סטטוס", "מבוגרים", "ילדים", "סה״כ", "הזמנה", "תשובה אחרונה", "תזכורות", "הסכמה"].map((h) => (
+              {["שם", "טלפון", "קבוצה", "סטטוס", "מבוגרים", "ילדים", "סה״כ", "הזמנה", "תשובה אחרונה", "תזכורות", "הסכמה", "קישור אישי"].map((h) => (
                 <th key={h} className="whitespace-nowrap px-3 py-2 text-start font-medium">
                   {h}
                 </th>
@@ -263,11 +331,14 @@ export function GuestsClient({ initial, cloudMode }: { initial: Filters; cloudMo
                 <td className="px-3 py-2">
                   <Badge color={CONSENT[g.consentStatus].color}>{CONSENT[g.consentStatus].label}</Badge>
                 </td>
+                <td className="whitespace-nowrap px-3 py-2">
+                  <LinkActions guest={g} baseUrl={baseUrl} onCopied={onCopied} />
+                </td>
               </tr>
             ))}
             {!loading && guests.length === 0 && (
               <tr>
-                <td colSpan={12} className="px-3 py-10 text-center text-stone-500">
+                <td colSpan={13} className="px-3 py-10 text-center text-stone-500">
                   לא נמצאו אורחים. <Link className="text-brand-600 underline" href="/import">ייבוא אורחים</Link>
                 </td>
               </tr>
@@ -283,7 +354,7 @@ export function GuestsClient({ initial, cloudMode }: { initial: Filters; cloudMo
                 <td className="ltr-num px-3 py-2 text-start">{totals.adults}</td>
                 <td className="ltr-num px-3 py-2 text-start">{totals.children}</td>
                 <td className="ltr-num px-3 py-2 text-start font-bold">{totals.total}</td>
-                <td colSpan={4} />
+                <td colSpan={5} />
               </tr>
             </tfoot>
           )}

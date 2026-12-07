@@ -2,22 +2,24 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import type { Guest, Message } from "@/generated/prisma/browser";
+import type { Guest, Message, RsvpResponse } from "@/generated/prisma/browser";
 import { Alert, Badge, Button, Card, Field, Input, Select, Textarea, api } from "@/components/ui";
 import { ChatView } from "@/components/chat";
-import { CONSENT, INVITE, RSVP, STAGE, formatPhone, formatTime } from "@/components/labels";
+import { CONSENT, INVITE, RESPONSE_SOURCE, RSVP, STAGE, STD, copyText, formatPhone, formatTime, guestLink } from "@/components/labels";
 
 const WINDOW_MS = 24 * 3600 * 1000;
 
-export function GuestDetail({ initialGuest, imageUrl }: { initialGuest: Guest; imageUrl: string }) {
+export function GuestDetail({ initialGuest, imageUrl, baseUrl, chatbot }: { initialGuest: Guest; imageUrl: string; baseUrl: string; chatbot: boolean }) {
   const [guest, setGuest] = useState(initialGuest);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [responses, setResponses] = useState<RsvpResponse[]>([]);
   const [flash, setFlash] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const data = await api<{ messages: Message[]; guest: Guest }>(`/api/guests/${guest.id}/messages`);
+      const data = await api<{ messages: Message[]; guest: Guest; responses: RsvpResponse[] }>(`/api/guests/${guest.id}/messages`);
       setMessages(data.messages);
+      setResponses(data.responses ?? []);
       if (data.guest) setGuest(data.guest);
     } catch {
       /* transient */
@@ -62,7 +64,7 @@ export function GuestDetail({ initialGuest, imageUrl }: { initialGuest: Guest; i
             <Badge color={RSVP[guest.rsvpStatus].color}>{RSVP[guest.rsvpStatus].label}</Badge>
             <Badge color={INVITE[guest.inviteStatus].color}>הזמנה: {INVITE[guest.inviteStatus].label}</Badge>
             <Badge color={CONSENT[guest.consentStatus].color}>{CONSENT[guest.consentStatus].label}</Badge>
-            {stage && <Badge color="blue">{STAGE[stage] ?? stage}</Badge>}
+            {chatbot && stage && <Badge color="blue">{STAGE[stage] ?? stage}</Badge>}
             {guest.humanTakeover && <Badge color="brand">🙋 בטיפול ידני</Badge>}
           </div>
         </div>
@@ -118,6 +120,8 @@ export function GuestDetail({ initialGuest, imageUrl }: { initialGuest: Guest; i
 
       <div className="grid gap-4 xl:grid-cols-5 [&>*]:min-w-0">
         <div className="space-y-4 xl:col-span-2">
+          <LinkCard guest={guest} baseUrl={baseUrl} onChange={setGuest} onFlash={setFlash} />
+          <WebsiteAnswerCard guest={guest} />
           <RsvpEditor guest={guest} onSaved={(g) => (setGuest(g), setFlash({ kind: "success", text: "אישור ההגעה עודכן" }))} onError={(t) => setFlash({ kind: "error", text: t })} />
           <DetailsEditor guest={guest} onSaved={(g) => (setGuest(g), setFlash({ kind: "success", text: "הפרטים נשמרו" }))} onError={(t) => setFlash({ kind: "error", text: t })} />
           <Card title="מידע">
@@ -132,6 +136,7 @@ export function GuestDetail({ initialGuest, imageUrl }: { initialGuest: Guest; i
               <dd>{guest.consentSource ?? "—"}</dd>
             </dl>
           </Card>
+          <ResponsesCard responses={responses} />
         </div>
 
         <Card className="flex flex-col xl:col-span-3" title="שיחה">
@@ -144,6 +149,150 @@ export function GuestDetail({ initialGuest, imageUrl }: { initialGuest: Guest; i
         </Card>
       </div>
     </div>
+  );
+}
+
+function LinkCard({
+  guest,
+  baseUrl,
+  onChange,
+  onFlash,
+}: {
+  guest: Guest;
+  baseUrl: string;
+  onChange: (g: Guest) => void;
+  onFlash: (f: { kind: "success" | "error"; text: string }) => void;
+}) {
+  const url = guestLink(baseUrl, guest.rsvpToken);
+  async function act(action: "regenerate" | "revoke") {
+    const q =
+      action === "revoke"
+        ? "לבטל את הקישור האישי? האורח/ת לא יוכל/תוכל להיכנס עד שתיצרו קישור חדש."
+        : "ליצור קישור חדש? הקישור הקודם יפסיק לעבוד מיד (גם בהודעות שכבר נשלחו).";
+    if (!confirm(q)) return;
+    try {
+      const { guest: g } = await api<{ guest: Guest }>(`/api/guests/${guest.id}/link`, { method: "POST", json: { action } });
+      onChange(g);
+      onFlash({ kind: "success", text: action === "revoke" ? "הקישור בוטל" : "נוצר קישור חדש" });
+    } catch (e) {
+      onFlash({ kind: "error", text: (e as Error).message });
+    }
+  }
+  return (
+    <Card title="קישור אישי לאישור הגעה">
+      <div className="space-y-3 text-sm" data-testid="link-card">
+        {url ? (
+          <div className="truncate rounded-lg bg-stone-50 px-3 py-2 font-mono text-xs" dir="ltr" data-testid="guest-link" title={url}>
+            {url}
+          </div>
+        ) : (
+          <Alert kind="warn">הקישור בוטל. האורח/ת לא יכול/ה להיכנס לאתר, ולא יישלחו אליו/ה הודעות עם קישור.</Alert>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {url && (
+            <>
+              <Button type="button" onClick={async () => onFlash((await copyText(url)) ? { kind: "success", text: "הקישור הועתק" } : { kind: "error", text: "ההעתקה נכשלה" })} data-testid="copy-link">
+                🔗 העתקה
+              </Button>
+              <a href={`/rsvp/${guest.rsvpToken}`} target="_blank" rel="noreferrer">
+                <Button type="button">↗ פתיחת העמוד</Button>
+              </a>
+            </>
+          )}
+          <Button type="button" onClick={() => act("regenerate")} data-testid="regenerate-link">
+            🔄 קישור חדש
+          </Button>
+          {url && (
+            <Button type="button" variant="ghost" className="text-red-700" onClick={() => act("revoke")} data-testid="revoke-link">
+              ביטול הקישור
+            </Button>
+          )}
+        </div>
+        <dl className="grid grid-cols-2 gap-y-1.5 pt-1">
+          <dt className="text-stone-500">נוצר</dt>
+          <dd>{guest.rsvpTokenCreatedAt ? formatTime(guest.rsvpTokenCreatedAt) : "—"}</dd>
+          <dt className="text-stone-500">נפתח לראשונה</dt>
+          <dd data-testid="link-first-opened">{guest.linkFirstOpenedAt ? formatTime(guest.linkFirstOpenedAt) : "טרם נפתח"}</dd>
+          <dt className="text-stone-500">נפתח לאחרונה</dt>
+          <dd>{guest.linkLastOpenedAt ? formatTime(guest.linkLastOpenedAt) : "—"}</dd>
+          <dt className="text-stone-500">אישור ראשון באתר</dt>
+          <dd>{guest.rsvpFirstSubmittedAt ? formatTime(guest.rsvpFirstSubmittedAt) : "—"}</dd>
+          <dt className="text-stone-500">עדכון אחרון</dt>
+          <dd data-testid="last-submitted">
+            {guest.rsvpLastSubmittedAt ? formatTime(guest.rsvpLastSubmittedAt) : "—"}
+            {guest.rsvpSubmissionCount > 1 && <span className="text-stone-400"> ({guest.rsvpSubmissionCount} שליחות)</span>}
+          </dd>
+        </dl>
+      </div>
+    </Card>
+  );
+}
+
+function WebsiteAnswerCard({ guest }: { guest: Guest }) {
+  if (!guest.dietary && !guest.guestMessage && guest.stdStatus === "PENDING") return null;
+  return (
+    <Card title="מהאתר">
+      <dl className="space-y-2 text-sm">
+        {guest.stdStatus !== "PENDING" && (
+          <div className="flex flex-wrap items-center gap-2">
+            <dt className="text-stone-500">שמרו את התאריך:</dt>
+            <dd className="flex items-center gap-2">
+              <Badge color={STD[guest.stdStatus].color}>{STD[guest.stdStatus].label}</Badge>
+              {guest.stdAdults !== null && (
+                <span className="text-stone-600">
+                  הערכה: <span className="ltr-num">{guest.stdAdults + (guest.stdChildren ?? 0)}</span> אנשים
+                </span>
+              )}
+              <span className="text-xs text-stone-400">(לא נספר כאישור סופי)</span>
+            </dd>
+          </div>
+        )}
+        {guest.dietary && (
+          <div>
+            <dt className="text-stone-500">העדפות תזונתיות</dt>
+            <dd data-testid="guest-dietary">{guest.dietary}</dd>
+          </div>
+        )}
+        {guest.guestMessage && (
+          <div>
+            <dt className="text-stone-500">הערות ובקשות</dt>
+            <dd className="whitespace-pre-wrap" data-testid="guest-message">
+              {guest.guestMessage}
+            </dd>
+          </div>
+        )}
+      </dl>
+    </Card>
+  );
+}
+
+function ResponsesCard({ responses }: { responses: RsvpResponse[] }) {
+  return (
+    <Card title="היסטוריית תשובות">
+      {responses.length === 0 ? (
+        <p className="text-sm text-stone-500">עדיין אין תשובות</p>
+      ) : (
+        <ul className="divide-y divide-stone-100 text-sm" data-testid="responses">
+          {responses.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <span className="flex flex-wrap items-center gap-2">
+                <Badge color={r.phase === "SAVE_THE_DATE" ? STD[r.status].color : RSVP[r.status].color}>
+                  {r.phase === "SAVE_THE_DATE" ? `שמרו את התאריך: ${STD[r.status].label}` : RSVP[r.status].label}
+                </Badge>
+                {r.adults !== null && (
+                  <span className="text-stone-600">
+                    <span className="ltr-num">{r.adults}</span> מבוגרים, <span className="ltr-num">{r.children ?? 0}</span> ילדים
+                  </span>
+                )}
+              </span>
+              <span className="text-xs text-stone-500">
+                {RESPONSE_SOURCE[r.source] ?? r.source} · {formatTime(r.createdAt)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }
 

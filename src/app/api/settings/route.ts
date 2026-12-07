@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { adminRoute, readJson } from "@/lib/api";
 import { audit } from "@/lib/audit";
+import { env } from "@/lib/env";
 import { getSettings, SettingsInputSchema, updateSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
-export const GET = adminRoute(async () => NextResponse.json({ settings: await getSettings() }));
+export const GET = adminRoute(async () => NextResponse.json({ settings: await getSettings(), baseUrl: env().APP_BASE_URL.replace(/\/$/, "") }));
 
 export const PUT = adminRoute(async (req) => {
   const input = SettingsInputSchema.parse(await readJson(req));

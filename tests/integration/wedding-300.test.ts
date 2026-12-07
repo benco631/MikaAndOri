@@ -11,7 +11,7 @@ let ids: Map<string, string>;
 
 describe("300-guest wedding simulation", () => {
   beforeAll(async () => {
-    await resetDb();
+    await resetDb({ flow: "chatbot" }); // legacy chatbot simulation
     guests = buildWedding(300);
     ids = await runWedding(guests);
   }, 180_000);

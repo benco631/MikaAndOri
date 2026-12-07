@@ -23,6 +23,14 @@ const EnvSchema = z.object({
   ANTHROPIC_API_KEY: z.string().optional().default(""),
   ANTHROPIC_MODEL: z.string().default("claude-opus-5-5"),
 
+  /**
+   * "disabled" turns off every outgoing WhatsApp message (campaigns can't be sent, queued messages
+   * wait) while the public RSVP website keeps working. Useful for cheap website-only hosting.
+   */
+  WHATSAPP_SENDING: z.enum(["enabled", "disabled"]).default("enabled"),
+  /** "disabled" stops automatic reminder scheduling (the admin can still send a reminder campaign). */
+  REMINDERS: z.enum(["enabled", "disabled"]).default("enabled"),
+
   WORKER_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(2000),
   APP_TIMEZONE: z.string().default("Asia/Jerusalem"),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
@@ -74,6 +82,11 @@ export function env(): Env {
 /** For tests: re-read process.env on next access. */
 export function resetEnvCache() {
   cached = null;
+}
+
+/** False when WHATSAPP_SENDING=disabled: nothing is sent, queued messages wait. */
+export function whatsappSendingEnabled(): boolean {
+  return env().WHATSAPP_SENDING !== "disabled";
 }
 
 /** True only when every safety condition for sending real WhatsApp messages holds. */

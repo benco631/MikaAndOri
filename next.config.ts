@@ -15,7 +15,18 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["exceljs", "pg", "@prisma/adapter-pg"],
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    // The personal RSVP link is a secret: never send it as a Referer (Waze, Google, images),
+    // never cache the personalised page in shared caches, never let search engines index it.
+    const rsvpHeaders = [
+      { key: "Referrer-Policy", value: "no-referrer" },
+      { key: "Cache-Control", value: "private, no-store" },
+      { key: "X-Robots-Tag", value: "noindex, nofollow" },
+    ];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/rsvp/:path*", headers: rsvpHeaders },
+      { source: "/api/rsvp/:path*", headers: rsvpHeaders },
+    ];
   },
 };
 

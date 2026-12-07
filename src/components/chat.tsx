@@ -43,8 +43,9 @@ export function ChatView({
         const outbound = m.direction === "OUTBOUND";
         const own = perspective === "business" ? outbound : !outbound;
         const { buttons, template } = outbound ? buttonsOf(m) : { buttons: [], template: false };
-        const meta = (m.payload ?? {}) as { nlu?: string; intent?: string; skipped?: string };
-        const isTemplateWithImage = outbound && m.kind === "template" && imageUrl && m.source === "INVITATION";
+        const meta = (m.payload ?? {}) as { nlu?: string; intent?: string; skipped?: string; renderedLinks?: { title: string; url: string }[]; headerImageUrl?: string };
+        const links = outbound && m.kind === "template" ? (meta.renderedLinks ?? []) : [];
+        const isTemplateWithImage = outbound && m.kind === "template" && imageUrl && (m.source === "INVITATION" || !!meta.headerImageUrl);
         return (
           <div key={m.id} className={cx("flex", own ? "justify-end" : "justify-start")}>
             <div
@@ -67,6 +68,22 @@ export function ChatView({
                 <img src={imageUrl} alt="הזמנה" className="mb-2 max-h-56 w-full rounded-lg object-cover" />
               )}
               <div className="whitespace-pre-wrap break-words">{m.body}</div>
+              {links.length > 0 && (
+                <div className="mt-2 flex flex-col gap-1 border-t border-black/5 pt-2">
+                  {links.map((l) => (
+                    <a
+                      key={l.url}
+                      href={new URL(l.url).pathname}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-md bg-white/70 py-1.5 text-center text-sm font-medium text-sky-700 hover:bg-white"
+                      data-testid="chat-link"
+                    >
+                      ↗ {l.title}
+                    </a>
+                  ))}
+                </div>
+              )}
               {buttons.length > 0 && (
                 <div className="mt-2 flex flex-col gap-1 border-t border-black/5 pt-2">
                   {buttons.map((b) => (

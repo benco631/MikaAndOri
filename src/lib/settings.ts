@@ -13,8 +13,10 @@ const dateStr = z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 
 const timeStr = z.union([z.literal(""), z.string().regex(/^\d{2}:\d{2}$/, "שעה בפורמט HH:MM")]);
 const urlStr = z.union([
   z.literal(""),
-  z.string().max(2000).refine((v) => /^https?:\/\//i.test(v) || v.startsWith("/"), "קישור לא תקין"),
+  z.string().max(2000).refine((v) => /^https?:\/\//i.test(v) || /^\/(?!\/)/.test(v), "קישור לא תקין"),
 ]);
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "צבע בפורמט #RRGGBB");
+const templateName = z.string().trim().min(1).max(512).regex(/^[a-z0-9_]+$/, "שם תבנית: אותיות קטנות באנגלית, ספרות וקו תחתון");
 
 export const SettingsInputSchema = z.object({
   brideName: z.string().trim().max(100),
@@ -37,6 +39,36 @@ export const SettingsInputSchema = z.object({
   dailyReplyLimit: z.number().int().min(0).max(100000),
   dailyAiCallLimit: z.number().int().min(0).max(100000),
   maxAutoRepliesPerDay: z.number().int().min(1).max(200),
+
+  // Guest experience
+  guestFlow: z.enum(["website", "chatbot"]),
+  rsvpPhase: z.enum(["RSVP", "SAVE_THE_DATE"]),
+  publicRsvpEnabled: z.boolean(),
+  askDietary: z.boolean(),
+  askNotes: z.boolean(),
+  showCountdown: z.boolean(),
+  remindersEnabled: z.boolean(),
+
+  // Website content & theme
+  websiteHeadline: z.string().trim().max(120),
+  websiteIntro: z.string().max(1500),
+  websiteGreeting: z.string().max(300),
+  thankYouAttending: z.string().max(600),
+  thankYouDeclined: z.string().max(600),
+  websiteFooter: z.string().max(600),
+  coverImageUrl: urlStr,
+  wazeLink: urlStr,
+  googleMapsLink: urlStr,
+  themeBackground: hexColor,
+  themeSurface: hexColor,
+  themePrimary: hexColor,
+  themeAccent: hexColor,
+
+  // Templates
+  saveTheDateTemplateName: templateName,
+  finalTemplateName: templateName,
+  templateLinkInBody: z.boolean(),
+  templateUrlButton: z.boolean(),
 });
 export type SettingsInput = z.infer<typeof SettingsInputSchema>;
 

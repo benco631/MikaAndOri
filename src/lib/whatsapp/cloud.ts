@@ -41,6 +41,11 @@ export function buildCloudRequestBody(toE164: string, p: OutboundPayload): Recor
       (p.buttonPayloads ?? []).forEach((payload, index) => {
         components.push({ type: "button", sub_type: "quick_reply", index: String(index), parameters: [{ type: "payload", payload }] });
       });
+      // Dynamic URL button: the parameter is only the suffix for the approved URL
+      // (e.g. https://example.com/rsvp/{{1}}), percent-encoded as Meta requires.
+      (p.urlButtons ?? []).forEach((b) => {
+        components.push({ type: "button", sub_type: "url", index: String(b.index), parameters: [{ type: "text", text: encodeURIComponent(b.text) }] });
+      });
       return { ...base, type: "template", template: { name: p.name, language: { code: p.language }, components } };
     }
   }

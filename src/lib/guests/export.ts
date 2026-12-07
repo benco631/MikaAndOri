@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import Papa from "papaparse";
 import type { Guest } from "@/generated/prisma/client";
 import { formatPhoneDisplay } from "../phone";
+import { rsvpUrl } from "../rsvp/links";
 
 export const RSVP_LABELS: Record<string, string> = {
   PENDING: "ממתין לתשובה",
@@ -16,6 +17,12 @@ export const INVITE_LABELS: Record<string, string> = {
   DELIVERED: "נמסרה",
   READ: "נקראה",
   FAILED: "נכשלה",
+};
+export const STD_LABELS: Record<string, string> = {
+  PENDING: "",
+  CONFIRMED: "משתדלים להגיע",
+  DECLINED: "כנראה שלא",
+  UNDECIDED: "לא יודעים",
 };
 export const CONSENT_LABELS: Record<string, string> = {
   UNKNOWN: "לא ידוע",
@@ -37,7 +44,16 @@ const COLUMNS: { header: string; value: (g: Guest) => string | number }[] = [
   { header: "תשובה אחרונה", value: (g) => g.lastResponseText ?? "" },
   { header: "הסכמה", value: (g) => CONSENT_LABELS[g.consentStatus] },
   { header: "הערות", value: (g) => g.notes ?? "" },
+  { header: "העדפות תזונתיות", value: (g) => g.dietary ?? "" },
+  { header: "הערות האורח/ת", value: (g) => g.guestMessage ?? "" },
+  { header: "עדכון אחרון באתר", value: (g) => (g.rsvpLastSubmittedAt ? formatDateTime(g.rsvpLastSubmittedAt) : "") },
+  { header: "שמרו את התאריך", value: (g) => STD_LABELS[g.stdStatus] },
+  { header: "קישור אישי", value: (g) => (g.rsvpToken ? rsvpUrl(g.rsvpToken) : "בוטל") },
 ];
+
+function formatDateTime(d: Date): string {
+  return d.toLocaleString("he-IL", { timeZone: process.env.APP_TIMEZONE || "Asia/Jerusalem", day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
 
 /** Neutralise spreadsheet formula injection (=, +, -, @ at cell start). */
 function safeCell(v: string | number): string | number {

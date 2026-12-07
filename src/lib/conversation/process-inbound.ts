@@ -7,10 +7,15 @@
  * The guest row is locked (SELECT … FOR UPDATE) so concurrent messages from
  * the same guest are applied one at a time against the latest state.
  */
-import type { Job, Prisma } from "@/generated/prisma/client";
+import type { Guest, Job, Prisma } from "@/generated/prisma/client";
 import { prisma } from "../db";
 import { audit } from "../audit";
-import { getSettings } from "../settings";
+import { getSettings, type Settings } from "../settings";
+import { rsvpUrl } from "../rsvp/links";
+import { M } from "./messages";
+import { interpretWithRules } from "./nlu-rules";
+import { initialState } from "./types";
+import { firstName } from "./context";
 import { DeferError } from "../queue/queue";
 import { queueOutbound } from "../whatsapp/outbound";
 import type { OutboundPayload } from "../whatsapp/types";
@@ -21,6 +26,75 @@ import type { Reply } from "./types";
 
 export function replyToPayload(r: Reply): OutboundPayload {
   return r.kind === "buttons" ? { type: "buttons", text: r.text, buttons: r.buttons } : { type: "text", text: r.text };
+}
+
+/** Intents where the guest is answering the RSVP question – they get their link, the couple isn't bothered. */
+const RSVP_INTENTS = new Set(["attending", "not_attending", "undecided", "provide_numbers", "affirmative", "negative", "button"]);
+
+function localDay(d: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: process.env.APP_TIMEZONE || "Asia/Jerusalem" }).format(d);
+}
+
+/**
+ * Website flow (default): WhatsApp is only the delivery channel. Uses the deterministic local
+ * rule parser – no AI service is ever called here.
+ *  - "stop / remove me" → opted out + one acknowledgement (always honoured);
+ *  - thanks / greetings → stored, no reply;
+ *  - RSVP-like answers → the personal RSVP link, at most once per guest per day;
+ *  - questions / anything else → the link as well, and the conversation is flagged for the couple.
+ */
+async function handleWebsiteFlowInbound(
+  msg: { id: string; kind: string; body: string; payload: unknown; createdAt: Date },
+  guest: Guest,
+  settings: Settings,
+  baseGuestUpdate: Prisma.GuestUpdateInput,
+) {
+  const interp = msg.kind === "text" ? interpretWithRules(msg.body) : null;
+  const intent = interp?.intent ?? (msg.kind === "button_reply" ? "button" : "other");
+  const optOut = intent === "opt_out";
+  const quiet = intent === "greeting_or_thanks";
+  const flag = !optOut && !quiet && !RSVP_INTENTS.has(intent);
+  const replies: { payload: OutboundPayload; key: string; allowAfterOptOut?: boolean }[] = [];
+
+  if (optOut) {
+    replies.push({ payload: { type: "text", text: M.optedOut().text }, key: `reply:${msg.id}:0`, allowAfterOptOut: true });
+  } else if (!quiet && guest.rsvpToken) {
+    const name = firstName(guest.fullName);
+    replies.push({
+      payload: {
+        type: "text",
+        text: `היי ${name} 😊\nלאישור הגעה, עדכון הפרטים וכל המידע על האירוע – זה הקישור האישי שלך:\n${rsvpUrl(guest.rsvpToken)}`,
+      },
+      key: `linkreply:${guest.id}:${localDay(msg.createdAt)}`,
+    });
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Guest" WHERE id = ${guest.id} FOR UPDATE`;
+    const fresh = await tx.message.findUniqueOrThrow({ where: { id: msg.id } });
+    if (fresh.processedAt) return;
+    await tx.guest.update({
+      where: { id: guest.id },
+      data: {
+        ...baseGuestUpdate,
+        ...(optOut ? { consentStatus: "OPTED_OUT", consentSource: "guest_request", consentAt: new Date(), conversationState: initialState("opted_out") } : {}),
+        ...(flag ? { needsAttention: true, attentionReason: guest.rsvpToken ? "הודעה חדשה מהאורח/ת בוואטסאפ" : "האורח/ת כתב/ה בוואטסאפ ואין לו/ה קישור פעיל" } : {}),
+      },
+    });
+    await tx.message.update({
+      where: { id: msg.id },
+      data: { processedAt: new Date(), payload: { ...((msg.payload as object) ?? {}), nlu: "rules", intent, flow: "website" } },
+    });
+    for (const r of replies) {
+      await queueOutbound(tx, { guestId: guest.id, source: "AUTO", payload: r.payload, idempotencyKey: r.key, allowAfterOptOut: r.allowAfterOptOut });
+    }
+    await audit(optOut ? "conversation.guest.opted_out" : "website.inbound", {
+      actor: "guest",
+      entityType: "Guest",
+      entityId: guest.id,
+      details: { intent, flagged: flag, replies: replies.length },
+    }, tx);
+  });
 }
 
 export async function processInbound(job: Job): Promise<void> {
@@ -66,6 +140,11 @@ export async function processInbound(job: Job): Promise<void> {
     return markProcessed({ needsAttention: true, attentionReason: "הגיע למכסת תשובות אוטומטיות יומית" }, { skipped: "auto_reply_cap" });
   }
 
+  if (settings.guestFlow !== "chatbot") {
+    await handleWebsiteFlowInbound(msg, guest0, settings, baseGuestUpdate);
+    return;
+  }
+
   const stateBefore = readState(guest0);
   const buttonId = (msg.payload as { buttonId?: string } | null)?.buttonId;
   let input: EngineInput;
@@ -99,8 +178,23 @@ export async function processInbound(job: Job): Promise<void> {
         conversationState: decision.state,
         ...(decision.guestUpdate.consentStatus === "OPTED_OUT" ? { consentSource: "guest_request", consentAt: new Date() } : {}),
         ...(decision.attention ? { needsAttention: true, attentionReason: decision.attention } : {}),
+        ...(decision.guestUpdate.rsvpStatus
+          ? { rsvpSource: "whatsapp", rsvpFirstSubmittedAt: guest.rsvpFirstSubmittedAt ?? new Date(), rsvpLastSubmittedAt: new Date(), rsvpSubmissionCount: { increment: 1 } }
+          : {}),
       },
     });
+    if (decision.guestUpdate.rsvpStatus) {
+      await tx.rsvpResponse.create({
+        data: {
+          guestId: guest.id,
+          phase: "FINAL",
+          status: decision.guestUpdate.rsvpStatus,
+          adults: decision.guestUpdate.adults ?? null,
+          children: decision.guestUpdate.children ?? null,
+          source: "whatsapp",
+        },
+      });
+    }
     await tx.message.update({
       where: { id: msg.id },
       data: {

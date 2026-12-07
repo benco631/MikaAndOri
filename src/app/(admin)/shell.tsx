@@ -2,14 +2,25 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, cx } from "@/components/ui";
+
+/** Re-renders the server component page periodically (dashboard numbers stay current). */
+export function AutoRefresh({ intervalMs }: { intervalMs: number }) {
+  const router = useRouter();
+  useEffect(() => {
+    const t = setInterval(() => document.visibilityState === "visible" && router.refresh(), intervalMs);
+    return () => clearInterval(t);
+  }, [router, intervalMs]);
+  return null;
+}
 
 export function NavLinks({ simulator }: { simulator: boolean }) {
   const path = usePathname();
   const links = [
     { href: "/", label: "לוח בקרה", icon: "📊" },
     { href: "/guests", label: "אורחים", icon: "👥" },
+    { href: "/campaigns", label: "קמפיינים", icon: "📨" },
     { href: "/import", label: "ייבוא אורחים", icon: "📥" },
     ...(simulator ? [{ href: "/simulator", label: "סימולטור וואטסאפ", icon: "🧪" }] : []),
     { href: "/settings", label: "הגדרות", icon: "⚙️" },
@@ -34,6 +45,10 @@ export function NavLinks({ simulator }: { simulator: boolean }) {
           </Link>
         );
       })}
+      <a href="/rsvp/preview" target="_blank" rel="noreferrer" className="flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm text-stone-700 hover:bg-stone-100">
+        <span aria-hidden>🌿</span>
+        תצוגת האתר ↗
+      </a>
     </nav>
   );
 }

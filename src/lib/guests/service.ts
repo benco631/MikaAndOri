@@ -92,6 +92,8 @@ export const GuestUpdateSchema = z.object({
   rsvpStatus: z.enum(["PENDING", "CONFIRMED", "DECLINED", "UNDECIDED"]).optional(),
   adults: count.optional(),
   children: count.optional(),
+  dietary: z.string().max(300).nullable().optional(),
+  guestMessage: z.string().max(1000).nullable().optional(),
 });
 
 export async function updateGuest(id: string, input: unknown) {
@@ -104,6 +106,8 @@ export async function updateGuest(id: string, input: unknown) {
   if (data.group !== undefined) update.group = data.group || null;
   if (data.maxGuests !== undefined) update.maxGuests = data.maxGuests;
   if (data.notes !== undefined) update.notes = data.notes || null;
+  if (data.dietary !== undefined) update.dietary = data.dietary?.trim() || null;
+  if (data.guestMessage !== undefined) update.guestMessage = data.guestMessage?.trim() || null;
   if (data.needsAttention !== undefined) {
     update.needsAttention = data.needsAttention;
     if (!data.needsAttention) update.attentionReason = null;
@@ -144,6 +148,8 @@ export async function updateGuest(id: string, input: unknown) {
     update.totalAttendees = adults === null || children === null ? null : adults + children;
     const stage = status === "CONFIRMED" ? "confirmed" : status === "DECLINED" ? "declined" : status === "UNDECIDED" ? "undecided" : g.invitedAt ? "awaiting_rsvp" : "not_invited";
     if (g.consentStatus !== "OPTED_OUT" && update.consentStatus !== "OPTED_OUT") update.conversationState = initialState(stage);
+    update.rsvpSource = "admin";
+    update.responses = { create: { phase: "FINAL", status, adults, children, source: "admin" } };
     await audit("guest.rsvp_manual_edit", {
       actor: "admin",
       entityType: "Guest",
@@ -198,7 +204,10 @@ export async function sendManualMessage(id: string, input: unknown) {
 
 /** Full personal-data export for one guest (data portability). */
 export async function exportGuestData(id: string) {
-  const g = await prisma.guest.findUnique({ where: { id }, include: { messages: { orderBy: { createdAt: "asc" } } } });
+  const g = await prisma.guest.findUnique({
+    where: { id },
+    include: { messages: { orderBy: { createdAt: "asc" } }, responses: { orderBy: { createdAt: "asc" } } },
+  });
   if (!g) throw new HttpError(404, "אורח/ת לא נמצא/ה");
   await audit("guest.data_exported", { actor: "admin", entityType: "Guest", entityId: id });
   return g;
@@ -207,11 +216,12 @@ export async function exportGuestData(id: string) {
 export async function exportAllData() {
   const [settings, guests] = await Promise.all([
     prisma.weddingSettings.findUnique({ where: { id: 1 } }),
-    prisma.guest.findMany({ include: { messages: { orderBy: { createdAt: "asc" } } } }),
+    prisma.guest.findMany({ include: { messages: { orderBy: { createdAt: "asc" } }, responses: { orderBy: { createdAt: "asc" } } } }),
   ]);
   const unmatched = await prisma.message.findMany({ where: { guestId: null } });
+  const campaigns = await prisma.campaign.findMany({ include: { recipients: true } });
   await audit("data.exported_all", { actor: "admin", details: { guests: guests.length } });
-  return { exportedAt: new Date().toISOString(), settings, guests, unmatchedMessages: unmatched };
+  return { exportedAt: new Date().toISOString(), settings, guests, campaigns, unmatchedMessages: unmatched };
 }
 
 export async function deleteAllGuestData() {
@@ -220,6 +230,7 @@ export async function deleteAllGuestData() {
     prisma.message.deleteMany({}),
     prisma.guest.deleteMany({}),
     prisma.webhookEvent.deleteMany({}),
+    prisma.campaign.deleteMany({}),
   ]);
   await audit("data.deleted_all", { actor: "admin", details: { guests: res[2].count, messages: res[1].count } });
   return { guests: res[2].count, messages: res[1].count };

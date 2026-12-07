@@ -53,10 +53,24 @@ enum MessageStatus {
 
 enum MessageSource {
   GUEST
-  AUTO // conversation engine
+  AUTO // conversation engine / automatic link reply
   REMINDER
   INVITATION
   ADMIN
+  CAMPAIGN // save the date / final confirmation campaigns
+}
+
+enum CampaignKind {
+  SAVE_THE_DATE
+  INVITATION
+  FINAL_CONFIRMATION
+  REMINDER
+}
+
+/// Which question a response answers. Save the Date answers never count as final attendance.
+enum ResponsePhase {
+  SAVE_THE_DATE
+  FINAL
 }
 
 enum JobStatus {
@@ -93,13 +107,86 @@ model Guest {
   humanTakeover     Boolean       @default(false)
   needsAttention    Boolean       @default(false)
   attentionReason   String?
+
+  /// Personal RSVP link secret (/rsvp/<token>). ~244 random bits from pg_strong_random.
+  /// null = link revoked. Never derived from the id or the phone number.
+  rsvpToken            String?   @unique @default(dbgenerated("(replace((gen_random_uuid())::text, '-'::text, ''::text) || replace((gen_random_uuid())::text, '-'::text, ''::text))"))
+  rsvpTokenCreatedAt   DateTime? @default(now())
+  linkFirstOpenedAt    DateTime?
+  linkLastOpenedAt     DateTime?
+  /// Guest-provided extras from the RSVP website.
+  dietary              String?
+  guestMessage         String?
+  /// Where the current final RSVP came from: web | whatsapp | admin
+  rsvpSource           String?
+  rsvpFirstSubmittedAt DateTime?
+  rsvpLastSubmittedAt  DateTime?
+  rsvpSubmissionCount  Int       @default(0)
+  /// Save the Date answer – kept separate, never counted as final attendance.
+  stdStatus            RsvpStatus @default(PENDING)
+  stdAdults            Int?
+  stdChildren          Int?
+  stdRespondedAt       DateTime?
+
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
-  messages Message[]
+  messages           Message[]
+  responses          RsvpResponse[]
+  campaignRecipients CampaignRecipient[]
 
   @@index([rsvpStatus])
   @@index([group])
+}
+
+/// Append-only history of every RSVP submission (website, admin edits, WhatsApp bot).
+model RsvpResponse {
+  id           String        @id @default(cuid())
+  guestId      String
+  guest        Guest         @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  phase        ResponsePhase
+  status       RsvpStatus
+  adults       Int?
+  children     Int?
+  dietary      String?
+  message      String?
+  source       String // web | admin | whatsapp
+  /// Client-generated id: a double submit of the same form is stored once.
+  submissionId String?       @unique
+  createdAt    DateTime      @default(now())
+
+  @@index([guestId, createdAt])
+  @@index([phase, createdAt])
+}
+
+/// One send batch of a template message (save the date, invitation, final confirmation, reminder).
+model Campaign {
+  id               String       @id @default(cuid())
+  kind             CampaignKind
+  name             String
+  templateName     String
+  templateLanguage String
+  createdAt        DateTime     @default(now())
+
+  recipients CampaignRecipient[]
+  messages   Message[]
+
+  @@index([kind, createdAt])
+}
+
+model CampaignRecipient {
+  id         String   @id @default(cuid())
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  guestId    String
+  guest      Guest    @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  messageId  String?  @unique
+  /// queued | skipped:<reason>
+  outcome    String
+  createdAt  DateTime @default(now())
+
+  @@unique([campaignId, guestId])
+  @@index([guestId])
 }
 
 model Message {
@@ -118,11 +205,14 @@ model Message {
   idempotencyKey String?          @unique
   error          String?
   processedAt    DateTime? // inbound: handled by the conversation engine
+  campaignId     String?
+  campaign       Campaign?        @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 
   @@index([guestId, createdAt])
   @@index([direction, status])
+  @@index([campaignId])
 }
 
 model WeddingSettings {
@@ -154,6 +244,43 @@ model WeddingSettings {
   /// Safe test mode: in cloud mode, only these numbers (E.164) receive messages.
   testModeEnabled       Boolean  @default(true)
   testRecipients        String[] @default([])
+
+  // ── Guest experience ──
+  /// "website" (default): guests get a personal link to the RSVP website.
+  /// "chatbot": legacy WhatsApp conversation bot (optional, off by default).
+  guestFlow             String   @default("website")
+  /// "RSVP" = official RSVP form; "SAVE_THE_DATE" = non-binding save-the-date question.
+  rsvpPhase             String   @default("RSVP")
+  publicRsvpEnabled     Boolean  @default(true)
+  askDietary            Boolean  @default(true)
+  askNotes              Boolean  @default(true)
+  showCountdown         Boolean  @default(true)
+  remindersEnabled      Boolean  @default(true)
+
+  // ── Website content & theme ──
+  websiteHeadline       String   @default("")
+  websiteIntro          String   @default("")
+  /// Personal greeting; "{name}" is replaced with the guest's first name.
+  websiteGreeting       String   @default("")
+  thankYouAttending     String   @default("")
+  thankYouDeclined      String   @default("")
+  websiteFooter         String   @default("")
+  coverImageUrl         String   @default("")
+  wazeLink              String   @default("")
+  googleMapsLink        String   @default("")
+  themeBackground       String   @default("#FBF8F1") // ivory
+  themeSurface          String   @default("#F3EDE1") // cream
+  themePrimary          String   @default("#6B7353") // muted olive
+  themeAccent           String   @default("#B8975A") // subtle gold
+
+  // ── Templates for the link-based flow ──
+  saveTheDateTemplateName String  @default("wedding_save_the_date")
+  finalTemplateName       String  @default("wedding_final_confirmation")
+  /// Put the personal RSVP link into the template body as its last parameter.
+  templateLinkInBody      Boolean @default(true)
+  /// The approved template has a "Visit website" button https://<domain>/rsvp/{{1}} as its first button.
+  templateUrlButton       Boolean @default(true)
+
   updatedAt             DateTime @updatedAt
 }
 

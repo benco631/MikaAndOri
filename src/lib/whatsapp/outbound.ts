@@ -5,7 +5,8 @@
  */
 import type { Job, MessageSource, Prisma } from "@/generated/prisma/client";
 import { prisma, type Db } from "../db";
-import { env } from "../env";
+import { env, whatsappSendingEnabled } from "../env";
+import { weddingIsOver } from "../rsvp/time";
 import { logger } from "../logger";
 import { getSettings } from "../settings";
 import { refund, tryConsume } from "../usage";
@@ -30,6 +31,7 @@ export async function queueOutbound(
     /** Allowed even after opt-out (only the opt-out acknowledgement). */
     allowAfterOptOut?: boolean;
     runAt?: Date;
+    campaignId?: string;
   },
 ): Promise<{ messageId: string; created: boolean }> {
   const existing = await db.message.findUnique({ where: { idempotencyKey: args.idempotencyKey }, select: { id: true } });
@@ -45,13 +47,32 @@ export async function queueOutbound(
       payload: { ...args.payload, allowAfterOptOut: args.allowAfterOptOut ?? false, mode: env().WHATSAPP_MODE } as Prisma.InputJsonValue,
       status: "QUEUED",
       idempotencyKey: args.idempotencyKey,
+      campaignId: args.campaignId,
     },
   });
   await enqueueJob(db, "send_message", { messageId: msg.id }, { idempotencyKey: `send:${msg.id}`, runAt: args.runAt });
   return { messageId: msg.id, created: true };
 }
 
-const AUTOMATED: MessageSource[] = ["AUTO", "REMINDER", "INVITATION"];
+const AUTOMATED: MessageSource[] = ["AUTO", "REMINDER", "INVITATION", "CAMPAIGN"];
+
+/**
+ * How long a queued message stays worth sending. After a long outage (worker down, sending
+ * disabled, budget exhausted for days) old messages are dropped instead of arriving out of
+ * context: a reminder or bot reply from last week must never reach a guest today.
+ */
+export const MAX_QUEUE_AGE_MS: Partial<Record<MessageSource, number>> = {
+  AUTO: 6 * 3_600_000,
+  REMINDER: 12 * 3_600_000,
+  INVITATION: 7 * 86_400_000,
+  CAMPAIGN: 7 * 86_400_000,
+  ADMIN: 24 * 3_600_000,
+};
+
+export function isStale(source: MessageSource, createdAt: Date, now = new Date()): boolean {
+  const max = MAX_QUEUE_AGE_MS[source];
+  return max !== undefined && now.getTime() - createdAt.getTime() > max;
+}
 
 /** Mark a message as not sent by policy. A skipped invitation puts the guest back to "not invited". */
 async function skip(messageId: string, reason: string, _guestId?: string | null, attention?: string) {
@@ -94,6 +115,10 @@ export async function sendQueuedMessage(job: Job): Promise<void> {
   const settings = await getSettings();
   const automated = AUTOMATED.includes(msg.source);
   const mode = env().WHATSAPP_MODE;
+
+  if (isStale(msg.source, msg.createdAt)) return skip(msg.id, "stale");
+  if (automated && msg.source !== "AUTO" && weddingIsOver(settings.weddingDate)) return skip(msg.id, "wedding_over");
+  if (!whatsappSendingEnabled()) throw new DeferError(10 * 60_000, "whatsapp_sending_disabled");
 
   if (mode === "cloud") {
     if (payload.mode !== "cloud") return skip(msg.id, "created_in_simulator");
