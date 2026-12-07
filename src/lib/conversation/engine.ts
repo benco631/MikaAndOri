@@ -275,6 +275,8 @@ function resolveNumbers(
   }
 
   if (p.total !== null) {
+    if (p.total > MAX_REASONABLE_TOTAL) return tooMany(state, replies, done, flag);
+    if (guest.maxGuests !== null && p.total > guest.maxGuests) return overMax(state, replies, guest.maxGuests, p.total, done, flag);
     if (p.adults !== null && p.children !== null && p.adults + p.children !== p.total) {
       state.stage = "awaiting_adults";
       state.pending = emptyPending();
@@ -296,7 +298,6 @@ function resolveNumbers(
       return done("flow.mismatch");
     }
     if (p.adults === null || p.children === null) {
-      if (p.total > MAX_REASONABLE_TOTAL) return tooMany(state, replies, done, flag);
       state.stage = "awaiting_breakdown";
       state.pending = { adults: null, children: null, total: p.total };
       replies.push(M.askBreakdown(p.total));
@@ -325,13 +326,7 @@ function resolveNumbers(
 
   const total = p.adults + p.children;
   if (total > MAX_REASONABLE_TOTAL) return tooMany(state, replies, done, flag);
-  if (guest.maxGuests !== null && total > guest.maxGuests) {
-    state.stage = "awaiting_adults";
-    state.pending = emptyPending();
-    replies.push(M.overMax(guest.maxGuests));
-    flag(`ביקשו ${total} מקומות, ההזמנה עבור ${guest.maxGuests}`);
-    return done("flow.over_max");
-  }
+  if (guest.maxGuests !== null && total > guest.maxGuests) return overMax(state, replies, guest.maxGuests, total, done, flag);
 
   state.stage = "awaiting_confirmation";
   state.pending = { adults: p.adults, children: p.children, total };
@@ -356,6 +351,21 @@ function confirm(
   state.escalated = false;
   replies.push(M.confirmed(adults, children, wedding));
   return done(wasConfirmed ? "rsvp.updated" : "rsvp.confirmed");
+}
+
+function overMax(
+  state: ConversationState,
+  replies: Reply[],
+  max: number,
+  requested: number,
+  done: (e: string) => Decision,
+  flag: (r: string) => void,
+): Decision {
+  state.stage = "awaiting_adults";
+  state.pending = emptyPending();
+  replies.push(M.overMax(max));
+  flag(`ביקשו ${requested} מקומות, ההזמנה עבור ${max}`);
+  return done("flow.over_max");
 }
 
 function tooMany(

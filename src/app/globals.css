@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Segoe UI", "Assistant", "Rubik", "Arial Hebrew", Arial, system-ui, sans-serif;
+  --color-brand-50: #fdf2f6;
+  --color-brand-100: #fbe4ee;
+  --color-brand-200: #f5c6d9;
+  --color-brand-500: #c2416f;
+  --color-brand-600: #a8325c;
+  --color-brand-700: #8a2a4c;
+  --color-ink: #1f1d24;
+  --color-paper: #faf8f6;
+}
+
+html,
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+/* Numbers and phone numbers read left-to-right inside RTL text */
+.ltr-num {
+  direction: ltr;
+  unicode-bidi: embed;
+  font-variant-numeric: tabular-nums;
+}
+
+.wa-bg {
+  background-color: #efeae2;
+  background-image: radial-gradient(rgba(0, 0, 0, 0.035) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+}

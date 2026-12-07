@@ -1,0 +1,294 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import type { Guest, Message } from "@/generated/prisma/browser";
+import { Alert, Badge, Button, Card, Field, Input, Select, Textarea, api } from "@/components/ui";
+import { ChatView } from "@/components/chat";
+import { CONSENT, INVITE, RSVP, STAGE, formatPhone, formatTime } from "@/components/labels";
+
+const WINDOW_MS = 24 * 3600 * 1000;
+
+export function GuestDetail({ initialGuest, imageUrl }: { initialGuest: Guest; imageUrl: string }) {
+  const [guest, setGuest] = useState(initialGuest);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [flash, setFlash] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      const data = await api<{ messages: Message[]; guest: Guest }>(`/api/guests/${guest.id}/messages`);
+      setMessages(data.messages);
+      if (data.guest) setGuest(data.guest);
+    } catch {
+      /* transient */
+    }
+  }, [guest.id]);
+
+  useEffect(() => {
+    refresh();
+    const t = setInterval(refresh, 4000);
+    return () => clearInterval(t);
+  }, [refresh]);
+
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    setFlash(null);
+    try {
+      await fn();
+      setFlash({ kind: "success", text: ok });
+      refresh();
+    } catch (e) {
+      setFlash({ kind: "error", text: (e as Error).message });
+    }
+  };
+
+  const stage = (guest.conversationState as { stage?: string } | null)?.stage;
+  const windowOpen = !!guest.lastInboundAt && Date.now() - new Date(guest.lastInboundAt).getTime() < WINDOW_MS;
+  const windowLeft = guest.lastInboundAt ? Math.max(0, WINDOW_MS - (Date.now() - new Date(guest.lastInboundAt).getTime())) : 0;
+
+  return (
+    <div className="space-y-4">
+      <div className="text-sm">
+        <Link href="/guests" className="text-stone-500 hover:underline">
+          → חזרה לרשימת האורחים
+        </Link>
+      </div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold" data-testid="guest-name">
+            {guest.fullName}
+          </h1>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+            <span className="ltr-num text-stone-600">{formatPhone(guest.phone)}</span>
+            <Badge color={RSVP[guest.rsvpStatus].color}>{RSVP[guest.rsvpStatus].label}</Badge>
+            <Badge color={INVITE[guest.inviteStatus].color}>הזמנה: {INVITE[guest.inviteStatus].label}</Badge>
+            <Badge color={CONSENT[guest.consentStatus].color}>{CONSENT[guest.consentStatus].label}</Badge>
+            {stage && <Badge color="blue">{STAGE[stage] ?? stage}</Badge>}
+            {guest.humanTakeover && <Badge color="brand">🙋 בטיפול ידני</Badge>}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant={guest.humanTakeover ? "primary" : "secondary"}
+            data-testid="takeover"
+            onClick={() =>
+              run(async () => {
+                const { guest: g } = await api<{ guest: Guest }>(`/api/guests/${guest.id}/takeover`, { method: "POST", json: { on: !guest.humanTakeover } });
+                setGuest(g);
+              }, guest.humanTakeover ? "השיחה הוחזרה לבוט" : "השתלטות ידנית הופעלה – הבוט לא יענה")
+            }
+          >
+            {guest.humanTakeover ? "🤖 החזרה לבוט" : "🙋 השתלטות ידנית"}
+          </Button>
+          <a href={`/api/guests/${guest.id}?export=1`}>
+            <Button type="button">⬇️ ייצוא נתונים</Button>
+          </a>
+          <Button
+            variant="danger"
+            onClick={() => {
+              if (!confirm(`למחוק לצמיתות את ${guest.fullName} ואת כל ההודעות? לא ניתן לשחזר.`)) return;
+              run(async () => {
+                await api(`/api/guests/${guest.id}`, { method: "DELETE" });
+                window.location.href = "/guests";
+              }, "נמחק");
+            }}
+          >
+            🗑️ מחיקה
+          </Button>
+        </div>
+      </div>
+
+      {guest.needsAttention && (
+        <Alert kind="warn">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>⚠️ {guest.attentionReason ?? "דורש בדיקה"}</span>
+            <Button
+              onClick={() =>
+                run(async () => {
+                  const { guest: g } = await api<{ guest: Guest }>(`/api/guests/${guest.id}`, { method: "PATCH", json: { needsAttention: false } });
+                  setGuest(g);
+                }, "סומן כטופל")
+              }
+            >
+              סימון כטופל
+            </Button>
+          </div>
+        </Alert>
+      )}
+      {flash && <Alert kind={flash.kind}>{flash.text}</Alert>}
+
+      <div className="grid gap-4 xl:grid-cols-5">
+        <div className="space-y-4 xl:col-span-2">
+          <RsvpEditor guest={guest} onSaved={(g) => (setGuest(g), setFlash({ kind: "success", text: "אישור ההגעה עודכן" }))} onError={(t) => setFlash({ kind: "error", text: t })} />
+          <DetailsEditor guest={guest} onSaved={(g) => (setGuest(g), setFlash({ kind: "success", text: "הפרטים נשמרו" }))} onError={(t) => setFlash({ kind: "error", text: t })} />
+          <Card title="מידע">
+            <dl className="grid grid-cols-2 gap-y-2 text-sm">
+              <dt className="text-stone-500">הוזמן/ה</dt>
+              <dd>{guest.invitedAt ? formatTime(guest.invitedAt) : "—"}</dd>
+              <dt className="text-stone-500">תזכורות</dt>
+              <dd className="ltr-num text-start">{guest.reminderCount}</dd>
+              <dt className="text-stone-500">תשובה אחרונה</dt>
+              <dd>{guest.lastResponseAt ? formatTime(guest.lastResponseAt) : "—"}</dd>
+              <dt className="text-stone-500">מקור הסכמה</dt>
+              <dd>{guest.consentSource ?? "—"}</dd>
+            </dl>
+          </Card>
+        </div>
+
+        <Card className="flex flex-col xl:col-span-3" title="שיחה">
+          <div className="-m-5 flex h-[560px] flex-col">
+            <div className="min-h-0 flex-1">
+              <ChatView messages={messages} perspective="business" imageUrl={imageUrl} />
+            </div>
+            <ManualMessage guestId={guest.id} windowOpen={windowOpen} windowLeftMs={windowLeft} takeover={guest.humanTakeover} optedOut={guest.consentStatus === "OPTED_OUT"} onSent={refresh} />
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function RsvpEditor({ guest, onSaved, onError }: { guest: Guest; onSaved: (g: Guest) => void; onError: (t: string) => void }) {
+  const [status, setStatus] = useState(guest.rsvpStatus);
+  const [adults, setAdults] = useState(guest.adults?.toString() ?? "");
+  const [children, setChildren] = useState(guest.children?.toString() ?? "");
+  useEffect(() => {
+    setStatus(guest.rsvpStatus);
+    setAdults(guest.adults?.toString() ?? "");
+    setChildren(guest.children?.toString() ?? "");
+  }, [guest.rsvpStatus, guest.adults, guest.children]);
+  const total = (Number(adults) || 0) + (Number(children) || 0);
+  async function save() {
+    try {
+      const { guest: g } = await api<{ guest: Guest }>(`/api/guests/${guest.id}`, {
+        method: "PATCH",
+        json: { rsvpStatus: status, adults: adults === "" ? null : Number(adults), children: children === "" ? null : Number(children) },
+      });
+      onSaved(g);
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  }
+  return (
+    <Card title="עריכת אישור הגעה ידנית">
+      <div className="space-y-3">
+        <Field label="סטטוס">
+          <Select value={status} onChange={(e) => setStatus(e.target.value as Guest["rsvpStatus"])} className="w-full" data-testid="rsvp-status">
+            {Object.entries(RSVP).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {status === "CONFIRMED" && (
+          <div className="grid grid-cols-3 items-end gap-2">
+            <Field label="מבוגרים">
+              <Input type="number" min={1} max={99} value={adults} onChange={(e) => setAdults(e.target.value)} data-testid="rsvp-adults" />
+            </Field>
+            <Field label="ילדים">
+              <Input type="number" min={0} max={99} value={children} onChange={(e) => setChildren(e.target.value)} data-testid="rsvp-children" />
+            </Field>
+            <div className="pb-2 text-sm">
+              סה״כ: <b className="ltr-num">{total}</b>
+              {guest.maxGuests && total > guest.maxGuests && <div className="text-xs text-amber-700">מעל המקסימום ({guest.maxGuests})</div>}
+            </div>
+          </div>
+        )}
+        <Button variant="primary" onClick={save} data-testid="rsvp-save">
+          שמירה
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+function DetailsEditor({ guest, onSaved, onError }: { guest: Guest; onSaved: (g: Guest) => void; onError: (t: string) => void }) {
+  const [f, setF] = useState({
+    fullName: guest.fullName,
+    phone: formatPhone(guest.phone),
+    group: guest.group ?? "",
+    maxGuests: guest.maxGuests?.toString() ?? "",
+    notes: guest.notes ?? "",
+    consentStatus: guest.consentStatus,
+  });
+  async function save() {
+    try {
+      const { guest: g } = await api<{ guest: Guest }>(`/api/guests/${guest.id}`, {
+        method: "PATCH",
+        json: { ...f, group: f.group || null, notes: f.notes || null, maxGuests: f.maxGuests ? Number(f.maxGuests) : null },
+      });
+      onSaved(g);
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  }
+  return (
+    <Card title="פרטי אורח/ת">
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="שם מלא">
+            <Input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} />
+          </Field>
+          <Field label="טלפון">
+            <Input dir="ltr" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+          </Field>
+          <Field label="קבוצה">
+            <Input value={f.group} onChange={(e) => setF({ ...f, group: e.target.value })} />
+          </Field>
+          <Field label="מקסימום מוזמנים">
+            <Input type="number" min={1} max={50} value={f.maxGuests} onChange={(e) => setF({ ...f, maxGuests: e.target.value })} />
+          </Field>
+        </div>
+        <Field label="הסכמה לקבלת הודעות" hint="הזמנות ותזכורות נשלחות רק לאורחים שהסכימו. הסרה מכבדת בקשת אורח/ת.">
+          <Select className="w-full" value={f.consentStatus} onChange={(e) => setF({ ...f, consentStatus: e.target.value as Guest["consentStatus"] })}>
+            {Object.entries(CONSENT).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="הערות">
+          <Textarea rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
+        </Field>
+        <Button onClick={save}>שמירת פרטים</Button>
+      </div>
+    </Card>
+  );
+}
+
+function ManualMessage({ guestId, windowOpen, windowLeftMs, takeover, optedOut, onSent }: { guestId: string; windowOpen: boolean; windowLeftMs: number; takeover: boolean; optedOut: boolean; onSent: () => void }) {
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+  const hours = Math.floor(windowLeftMs / 3600_000);
+  const disabled = !windowOpen || optedOut;
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    try {
+      await api(`/api/guests/${guestId}/messages`, { method: "POST", json: { text } });
+      setText("");
+      onSent();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+  return (
+    <form onSubmit={send} className="space-y-2 border-t border-stone-200 bg-white p-3">
+      <div className="text-xs text-stone-500">
+        {optedOut
+          ? "האורח/ת ביקש/ה לא לקבל הודעות."
+          : windowOpen
+            ? `חלון שירות פתוח (עוד כ-${hours} שעות) – אפשר לשלוח הודעה חופשית.${takeover ? "" : " טיפ: הפעילו השתלטות ידנית כדי שהבוט לא יענה במקביל."}`
+            : "חלון 24 השעות סגור – וואטסאפ מאפשר רק הודעות תבנית (הזמנה/תזכורת). הודעה חופשית תתאפשר אחרי שהאורח/ת יכתבו."}
+      </div>
+      <div className="flex gap-2">
+        <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="הודעה ידנית לאורח/ת…" disabled={disabled} data-testid="manual-message" />
+        <Button variant="primary" disabled={disabled || !text.trim()}>
+          שליחה
+        </Button>
+      </div>
+      {error && <Alert kind="error">{error}</Alert>}
+    </form>
+  );
+}

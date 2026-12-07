@@ -17,8 +17,8 @@ const CONFIRM_BUTTONS = [
 export function people(adults: number, children: number): string {
   const a = adults === 1 ? "מבוגר אחד" : `${adults} מבוגרים`;
   if (children === 0) return a;
-  const c = children === 1 ? "ילד אחד" : `${children} ילדים`;
-  return `${a} ו${c}`;
+  // Hebrew typography: "ו" before a digit takes a hyphen ("ו-2 ילדים"), before a word it attaches ("וילד אחד").
+  return children === 1 ? `${a} וילד אחד` : `${a} ו-${children} ילדים`;
 }
 
 function when(w: WeddingContext): string {

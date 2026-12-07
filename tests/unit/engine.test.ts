@@ -42,7 +42,7 @@ describe("conversation engine – happy paths", () => {
     expect(text(c.send({ button: BUTTONS.RSVP_YES }))).toContain("כמה מבוגרים");
     expect(text(c.send("אני ואשתי"))).toContain("ילדים");
     const s = c.send("שני ילדים");
-    expect(text(s)).toContain("2 מבוגרים ו2 ילדים – סה״כ 4");
+    expect(text(s)).toContain("2 מבוגרים ו-2 ילדים – סה״כ 4");
     expect(c.guest.rsvpStatus).toBe("PENDING"); // not confirmed until the guest approves
     const done = c.send({ button: BUTTONS.CONFIRM_YES });
     expect(done.event).toBe("rsvp.confirmed");
@@ -190,6 +190,13 @@ describe("conversation engine – guard rails", () => {
     const d = c.send("זוג ושני ילדים");
     expect(d.event).toBe("flow.over_max");
     expect(d.attention).toContain("4");
+    expect(c.state.stage).toBe("awaiting_adults");
+  });
+
+  it("rejects a stated total above maxGuests before asking for a breakdown", () => {
+    const c = chat({ guest: { maxGuests: 2 } });
+    const d = c.send("אנחנו שלושה");
+    expect(d.event).toBe("flow.over_max");
     expect(c.state.stage).toBe("awaiting_adults");
   });
 

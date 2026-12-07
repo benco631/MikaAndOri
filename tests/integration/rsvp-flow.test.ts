@@ -156,7 +156,8 @@ describe("full RSVP conversation through webhook + worker", () => {
     await sendInvitations([g.id]);
     await flushAll();
     const payload = buildInboundTextPayload(PHONE, "x");
-    const m = payload.entry[0].changes[0].value.messages![0] as Record<string, unknown>;
+    const value = payload.entry[0].changes[0].value as unknown as { messages: Record<string, unknown>[] };
+    const m = value.messages[0];
     m.type = "sticker";
     delete m.text;
     await processWebhookPayload(payload);
