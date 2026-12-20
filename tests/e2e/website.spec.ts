@@ -57,6 +57,14 @@ test.beforeAll(async () => {
   }
 });
 
+/** The public website uses vector icons only: no emoji anywhere in the rendered text or title. */
+const EMOJI_RE = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\uFE0F/u;
+async function noEmoji(page: Page) {
+  const { text, title } = await page.evaluate(() => ({ text: document.body.innerText, title: document.title }));
+  expect(text.match(EMOJI_RE)?.[0] ?? null).toBeNull();
+  expect(title.match(EMOJI_RE)?.[0] ?? null).toBeNull();
+}
+
 async function sectionOrder(page: Page) {
   return page.$$eval("[data-section]", (els) => els.map((e) => e.getAttribute("data-section")));
 }
@@ -68,6 +76,7 @@ test.describe("guest website – desktop", () => {
       expect(res?.status()).toBe(404);
       await expect(page.getByTestId("invalid-link")).toBeVisible();
       await expect(page.locator("body")).not.toContainText("רותם");
+      await noEmoji(page);
     }
   });
 
@@ -90,6 +99,8 @@ test.describe("guest website – desktop", () => {
     await expect(page.getByTestId("nav-waze")).toHaveAttribute("href", /waze\.com.*%D7%92%D7%9F/); // searches "גן הפקאן"
     await expect(page.getByTestId("nav-google")).toHaveAttribute("href", /google\./);
     await expect(page.getByTestId("add-calendar")).toBeVisible();
+    await noEmoji(page);
+    await expect(page.locator("svg.lucide").first()).toBeVisible(); // vector icons instead
 
     // Countdown: matches the server-computed instant (29.7.2027 00:00 Asia/Jerusalem) and ticks every second.
     const cd = page.getByTestId("countdown");
@@ -148,6 +159,7 @@ test.describe("guest website – desktop", () => {
     await expect(page.getByTestId("error-allergy")).toBeVisible();
     await expect(page.getByTestId("error-pickup")).toBeVisible();
     expect(posted).toBe(0); // blocked in the browser
+    await noEmoji(page);
     await page.getByTestId("allergy-details").fill("בוטנים");
     await page.getByTestId("submit").click();
     await expect(page.getByTestId("error-pickup")).toBeVisible();
@@ -160,6 +172,7 @@ test.describe("guest website – desktop", () => {
     await expect(page.getByTestId("summary-diet")).toContainText("צמחוני (2 מנות)");
     await expect(page.getByTestId("summary-diet")).toContainText("בוטנים");
     await expect(page.getByTestId("summary-transport")).toContainText("חיפה");
+    await noEmoji(page);
     let { rows } = await sql(
       `SELECT "rsvpStatus", adults, children, "dietChoices", "vegetarianMeals", "allergyDetails", "needsTransport", "transportPickup" FROM "Guest" WHERE "rsvpToken" = $1`,
       [T_DESKTOP],
@@ -190,6 +203,7 @@ test.describe("guest website – desktop", () => {
     for (const id of ["attending-questions", "adults-options", "diet-question", "transport-question"]) await expect(page.getByTestId(id)).toHaveCount(0);
     await page.getByTestId("submit").click();
     await expect(page.getByTestId("confirmation")).toBeVisible();
+    await noEmoji(page);
     const { rows } = await sql(`SELECT "rsvpStatus", adults, "dietChoices", "needsTransport" FROM "Guest" WHERE "rsvpToken" = $1`, [T_DESKTOP]);
     expect(rows[0]).toMatchObject({ rsvpStatus: "DECLINED", adults: 0, dietChoices: [], needsTransport: null });
   });
@@ -227,11 +241,13 @@ test.describe("guest website – mobile", () => {
     await page.getByTestId("diet-allergy").click();
     await expect(page.getByTestId("allergy-details")).toBeVisible();
     await noHorizontalOverflow(page);
+    await noEmoji(page);
     await page.getByTestId("choice-UNDECIDED").click();
     await expect(page.getByTestId("adults-options")).toHaveCount(0);
     await page.getByTestId("submit").click();
     await expect(page.getByTestId("confirmation")).toBeVisible();
     await noHorizontalOverflow(page);
+    await noEmoji(page);
     const { rows } = await sql(`SELECT "rsvpStatus", adults FROM "Guest" WHERE "rsvpToken" = $1`, [T_MOBILE]);
     expect(rows[0]).toMatchObject({ rsvpStatus: "UNDECIDED", adults: null });
   });
@@ -249,6 +265,23 @@ test.describe("guest website – mobile", () => {
     await expect(page.getByTestId("confirmation-title")).toBeVisible();
     await expect(page.getByTestId("answer-summary")).toContainText("2");
     await noHorizontalOverflow(page);
+    await noEmoji(page);
+  });
+
+  test("texts typed in Settings are shown without emojis", async ({ page }) => {
+    await sql(
+      `UPDATE "WeddingSettings" SET "websiteHeadline" = $1, "websiteGreeting" = $2, "thankYouAttending" = $3 WHERE id = 1`,
+      ["מתחתנים! 💍✨", "{name}, נשמח לראותך 🥂", "תודה! 💛 נתראה"],
+    );
+    try {
+      await page.goto(`/rsvp/${T_MOBILE}`);
+      await expect(page.getByTestId("greeting")).toContainText("נשמח לראותך");
+      await noEmoji(page);
+      await expect(page.getByTestId("confirmation")).toBeVisible();
+      await noHorizontalOverflow(page);
+    } finally {
+      await sql(`UPDATE "WeddingSettings" SET "websiteHeadline" = '', "websiteGreeting" = '', "thankYouAttending" = '' WHERE id = 1`);
+    }
   });
 });
 

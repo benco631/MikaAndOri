@@ -10,6 +10,7 @@ Each guest receives a personal WhatsApp template message with a unique link to a
   * food requirements (vegan or vegetarian meal counts, allergies with mandatory details) and transportation (with a mandatory pickup location);
   * a confirmation screen; answers can be edited until the deadline.
   * Section order: names and invitation image → date and countdown → RSVP → venue → Waze/Google Maps → add to calendar.
+  * Icons are thin-outline lucide-react vectors (strokeWidth 1.5, gold/olive palette); the public site contains no emojis, and emojis typed into Settings texts are stripped before display (`src/lib/rsvp/text.ts`).
   * The admin decides which questions appear and which are mandatory. The dashboard, filters and Excel export include meals, allergies and transport.
   * Texts, images, colors and switches are all editable in Settings.
 * **Secure links:** random unguessable tokens, revoke or regenerate from the guest page, anti-enumeration rate limits, and no ids or phone numbers in URLs.

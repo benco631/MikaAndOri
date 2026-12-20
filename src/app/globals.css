@@ -150,13 +150,37 @@ body {
   position: relative;
   min-height: 3rem;
 }
-.rsvp-check[aria-checked="true"]::after {
-  content: "✓";
+/* Selected state of multi-select cards: a small drawn check (lucide), never a text glyph. */
+.rsvp-check-mark {
   position: absolute;
-  top: 0.35rem;
-  inset-inline-start: 0.6rem;
-  font-size: 0.85rem;
+  top: 50%;
+  inset-inline-start: 0.7rem;
+  translate: 0 -50%;
+  display: inline-flex;
   color: var(--primary);
+  opacity: 0;
+  scale: 0.6;
+  transition: opacity 0.2s ease, scale 0.2s ease;
+}
+.rsvp-check[aria-checked="true"] .rsvp-check-mark {
+  opacity: 1;
+  scale: 1;
+}
+/* Icons in the attendance cards: muted gold, olive once chosen. */
+.rsvp-choice-icon {
+  color: var(--accent);
+  transition: color 0.2s ease;
+}
+.rsvp-choice[aria-checked="true"] .rsvp-choice-icon {
+  color: var(--primary);
+}
+/* Validation: a warm, muted terracotta that sits with the palette. */
+.rsvp-error {
+  color: #8f3b2b;
+}
+.rsvp-error-box {
+  background: color-mix(in srgb, #8f3b2b 7%, white);
+  border: 1px solid color-mix(in srgb, #8f3b2b 18%, transparent);
 }
 .rsvp-choice:focus-visible {
   outline: 2px solid var(--accent);

@@ -4,6 +4,7 @@
  */
 import type { Settings } from "../settings";
 import { coupleNames } from "../settings";
+import { stripEmoji } from "./text";
 
 export function appTimezone(): string {
   return process.env.APP_TIMEZONE || "Asia/Jerusalem";
@@ -89,11 +90,11 @@ function fold(line: string): string {
 }
 
 export function eventTitle(s: Pick<Settings, "brideName" | "groomName">): string {
-  return `החתונה של ${coupleNames(s)}`;
+  return stripEmoji(`החתונה של ${coupleNames(s)}`);
 }
 
 export function venueText(s: Pick<Settings, "venueName" | "venueAddress">): string {
-  return [s.venueName, s.venueAddress].filter(Boolean).join(", ");
+  return stripEmoji([s.venueName, s.venueAddress].filter(Boolean).join(", "));
 }
 
 /** An .ics calendar file for the wedding (null when the date is not set). */

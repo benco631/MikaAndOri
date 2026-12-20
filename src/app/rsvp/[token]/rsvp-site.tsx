@@ -1,6 +1,25 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  Bus,
+  CalendarCheck,
+  CalendarDays,
+  CalendarHeart,
+  CalendarPlus,
+  Check,
+  CircleAlert,
+  Clock,
+  Heart,
+  Hourglass,
+  Mail,
+  MapPin,
+  Navigation,
+  PenLine,
+  Sparkles,
+  UtensilsCrossed,
+  type LucideIcon,
+} from "lucide-react";
 import type { PublicGuest, PublicView } from "@/lib/rsvp/service";
 import { countdownParts, msToNextTick } from "@/lib/rsvp/countdown";
 import {
@@ -36,16 +55,16 @@ function newSubmissionId(): string {
 
 const range = (from: number, to: number) => (to < from ? [] : Array.from({ length: to - from + 1 }, (_, i) => from + i));
 
-const CHOICES: Record<"RSVP" | "SAVE_THE_DATE", { value: Status; title: string; sub: string; icon: string }[]> = {
+const CHOICES: Record<"RSVP" | "SAVE_THE_DATE", { value: Status; title: string; sub: string; icon: LucideIcon }[]> = {
   RSVP: [
-    { value: "CONFIRMED", title: "מגיעים", sub: "נשמח לחגוג איתכם", icon: "🥂" },
-    { value: "DECLINED", title: "לא מגיעים", sub: "נחגוג איתכם ברוח", icon: "💌" },
-    { value: "UNDECIDED", title: "עדיין לא בטוחים", sub: "נעדכן בהמשך", icon: "⏳" },
+    { value: "CONFIRMED", title: "מגיעים", sub: "נשמח לחגוג איתכם", icon: CalendarHeart },
+    { value: "DECLINED", title: "לא מגיעים", sub: "נחגוג איתכם ברוח", icon: Mail },
+    { value: "UNDECIDED", title: "עדיין לא בטוחים", sub: "נעדכן בהמשך", icon: Hourglass },
   ],
   SAVE_THE_DATE: [
-    { value: "CONFIRMED", title: "נשתדל להגיע", sub: "שמרנו את התאריך", icon: "📅" },
-    { value: "DECLINED", title: "כנראה שלא", sub: "נחגוג איתכם ברוח", icon: "💌" },
-    { value: "UNDECIDED", title: "עדיין לא בטוחים", sub: "נעדכן בהמשך", icon: "⏳" },
+    { value: "CONFIRMED", title: "נשתדל להגיע", sub: "שמרנו את התאריך", icon: CalendarCheck },
+    { value: "DECLINED", title: "כנראה שלא", sub: "נחגוג איתכם ברוח", icon: Mail },
+    { value: "UNDECIDED", title: "עדיין לא בטוחים", sub: "נעדכן בהמשך", icon: Hourglass },
   ],
 };
 
@@ -83,21 +102,25 @@ function Ornament({ className = "" }: { className?: string }) {
   return <div className={`rsvp-ornament mx-auto ${className}`} aria-hidden />;
 }
 
-function Icon({ name }: { name: "calendar" | "clock" | "pin" | "nav" | "check" | "heart" | "bus" }) {
-  const paths: Record<string, ReactNode> = {
-    calendar: <path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />,
-    clock: <path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />,
-    pin: <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Zm0-9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z" />,
-    nav: <path d="m3 11 18-8-8 18-2-8-8-2Z" />,
-    check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
-    heart: <path d="M12 20s-7.5-4.6-9.2-9.4C1.6 7.1 3.9 4 7.2 4c2 0 3.4 1.1 4.8 2.8C13.4 5.1 14.8 4 16.8 4c3.3 0 5.6 3.1 4.4 6.6C19.5 15.4 12 20 12 20Z" />,
-    bus: <path d="M6 17h12M6 17a2 2 0 1 0 4 0M14 17a2 2 0 1 0 4 0M5 5h14v10H5zM5 10h14" />,
-  };
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      {paths[name]}
-    </svg>
-  );
+const ICONS = {
+  calendar: CalendarDays,
+  calendarPlus: CalendarPlus,
+  clock: Clock,
+  pin: MapPin,
+  nav: Navigation,
+  check: Check,
+  heart: Heart,
+  sparkles: Sparkles,
+  alert: CircleAlert,
+  edit: PenLine,
+  food: UtensilsCrossed,
+  bus: Bus,
+} satisfies Record<string, LucideIcon>;
+
+/** Outline icons (lucide), thin 1.5 stroke, colored by the surrounding text color. */
+export function Icon({ name, size = 20, className = "" }: { name: keyof typeof ICONS; size?: number; className?: string }) {
+  const C = ICONS[name];
+  return <C size={size} strokeWidth={1.5} absoluteStrokeWidth className={`shrink-0 ${className}`} aria-hidden focusable={false} />;
 }
 
 /**
@@ -135,8 +158,9 @@ function Countdown({ startsAt }: { startsAt: string }) {
   const p = now === null ? null : countdownParts(target, now);
   if (p?.started) {
     return (
-      <p className="mt-6 font-display text-2xl text-[var(--primary)]" data-testid="countdown-done">
-        היום הגדול הגיע! 🎉
+      <p className="mt-6 flex items-center justify-center gap-2 font-display text-2xl text-[var(--primary)]" data-testid="countdown-done">
+        <Icon name="sparkles" size={22} className="rsvp-gold" />
+        היום הגדול הגיע
       </p>
     );
   }
@@ -190,7 +214,8 @@ function NumberChoice({ id, label, hint, options, value, onChange, error }: { id
 
 function FieldError({ id, text }: { id: string; text: string }) {
   return (
-    <p role="alert" id={`${id}-error`} className="mt-2 text-sm font-semibold text-red-700" data-testid={`error-${id}`}>
+    <p role="alert" id={`${id}-error`} className="rsvp-error mt-2 flex items-center gap-1.5 text-sm font-semibold" data-testid={`error-${id}`}>
+      <Icon name="alert" size={16} />
       {text}
     </p>
   );
@@ -345,12 +370,12 @@ export function RsvpSite({ view, token, mode }: { view: PublicView; token: strin
           <section className="grid gap-3 sm:grid-cols-2" data-section="calendar" data-testid="section-calendar" aria-label="הוספה ליומן">
             {w.hasCalendar && (
               <a className="rsvp-btn rsvp-btn-outline" href={`/rsvp/${token}/calendar`} data-testid="add-calendar">
-                <Icon name="calendar" /> הוספה ליומן
+                <Icon name="calendarPlus" /> הוספה ליומן
               </a>
             )}
             {w.googleCalendar && (
               <a className="rsvp-btn rsvp-btn-outline" href={w.googleCalendar} target="_blank" rel="noopener noreferrer" data-testid="add-google-calendar">
-                <Icon name="calendar" /> Google Calendar
+                <Icon name="calendarPlus" /> Google Calendar
               </a>
             )}
           </section>
@@ -558,21 +583,21 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
   if (!editing) {
     const status = guest.status;
     const title =
-      status === "CONFIRMED" ? (std ? "תודה! שמחים לשמוע 💛" : "תודה! נרשמתם 🎉") : status === "DECLINED" ? "תודה שעדכנתם" : "קיבלנו, תודה!";
+      status === "CONFIRMED" ? (std ? "תודה! שמחים לשמוע" : "תודה! נרשמתם") : status === "DECLINED" ? "תודה שעדכנתם" : "קיבלנו, תודה!";
     const text =
       status === "CONFIRMED"
         ? std
           ? "ההזמנה הרשמית תגיע בהמשך."
           : w.thankYouAttending || "מחכים לחגוג איתכם!"
         : status === "DECLINED"
-          ? w.thankYouDeclined || "חבל שלא תוכלו להגיע – נשמח לחגוג איתכם בהזדמנות אחרת 💛"
+          ? w.thankYouDeclined || "חבל שלא תוכלו להגיע – נשמח לחגוג איתכם בהזדמנות אחרת"
           : w.deadlineText && !std
             ? `נשמח לתשובה סופית עד ${w.deadlineText}.`
             : "נשמח לעדכון כשתדעו.";
     return (
       <div className="text-center" data-testid="confirmation">
         <div className="rsvp-fade mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-[var(--accent)] rsvp-gold">
-          <Icon name={status === "DECLINED" ? "heart" : "check"} />
+          <Icon name={status === "DECLINED" ? "heart" : "check"} size={26} />
         </div>
         <h2 id="rsvp-title" className="rsvp-fade rsvp-delay-1 mt-5 font-display text-3xl text-[var(--primary)]" data-testid="confirmation-title">
           {title}
@@ -594,6 +619,7 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
               }}
               data-testid="edit-answer"
             >
+              <Icon name="edit" size={18} />
               עדכון התשובה
             </button>
             {w.deadlineText && !std && <p className="mt-3 text-sm text-[var(--ink-soft)]">אפשר לעדכן עד {w.deadlineText}</p>}
@@ -626,9 +652,7 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
             className="rsvp-choice px-4 py-4 text-center"
             data-testid={`choice-${c.value}`}
           >
-            <div className="text-2xl" aria-hidden>
-              {c.icon}
-            </div>
+            <c.icon size={26} strokeWidth={1.5} absoluteStrokeWidth className="rsvp-choice-icon mx-auto" aria-hidden focusable={false} />
             <div className="mt-1 font-semibold">{c.title}</div>
             <div className="text-sm text-[var(--ink-soft)]">{c.sub}</div>
           </button>
@@ -679,6 +703,9 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
                     className="rsvp-choice rsvp-check px-3 py-3 text-center text-[0.95rem]"
                     data-testid={`diet-${o.value}`}
                   >
+                    <span className="rsvp-check-mark" aria-hidden>
+                      <Icon name="check" size={14} />
+                    </span>
                     {o.label}
                   </button>
                 ))}
@@ -783,7 +810,8 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
       )}
 
       {error && (
-        <p role="alert" className="mt-5 rounded-xl bg-red-50 px-4 py-3 text-center text-red-800" data-testid="rsvp-error">
+        <p role="alert" className="rsvp-error rsvp-error-box mt-5 flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-center" data-testid="rsvp-error">
+          <Icon name="alert" size={18} />
           {error}
         </p>
       )}
@@ -817,12 +845,14 @@ function AnswerSummary({ guest, std }: { guest: PublicGuest; std: boolean }) {
     <div className="mt-4 space-y-1" data-testid="answer-summary">
       <p className="text-lg font-semibold">{label}</p>
       {diet && (
-        <p className="text-sm text-[var(--ink-soft)]" data-testid="summary-diet">
+        <p className="flex items-center justify-center gap-1.5 text-sm text-[var(--ink-soft)]" data-testid="summary-diet">
+          <Icon name="food" size={16} className="rsvp-gold" />
           אוכל: {diet}
         </p>
       )}
       {guest.status === "CONFIRMED" && !std && guest.needsTransport !== null && (
-        <p className="text-sm text-[var(--ink-soft)]" data-testid="summary-transport">
+        <p className="flex items-center justify-center gap-1.5 text-sm text-[var(--ink-soft)]" data-testid="summary-transport">
+          <Icon name="bus" size={16} className="rsvp-gold" />
           {guest.needsTransport ? `הסעה: כן, מ${guest.transportPickup}` : "הסעה: לא צריכים"}
         </p>
       )}

@@ -7,6 +7,7 @@ import { coupleNames, getSettings } from "@/lib/settings";
 import { findGuestByToken, isWellFormedToken, recordLinkOpened } from "@/lib/rsvp/links";
 import { lookupBlocked, recordFailedLookup } from "@/lib/rsvp/guard";
 import { publicView } from "@/lib/rsvp/service";
+import { stripEmoji } from "@/lib/rsvp/text";
 import { PREVIEW_TOKEN } from "@/lib/invitations";
 import { RsvpSite } from "./rsvp-site";
 
@@ -15,7 +16,7 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const s = await getSettings();
   return {
-    title: `${coupleNames(s)} · אישור הגעה`,
+    title: `${stripEmoji(coupleNames(s))} · אישור הגעה`,
     robots: { index: false, follow: false },
     referrer: "no-referrer",
   };

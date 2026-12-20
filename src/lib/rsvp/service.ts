@@ -15,6 +15,7 @@ import { firstName } from "../conversation/context";
 import { initialState } from "../conversation/types";
 import { people } from "../conversation/messages";
 import { isWellFormedToken } from "./links";
+import { stripEmoji } from "./text";
 import { ALLERGY_MAX, EMPTY_EXTRAS, ExtrasError, PICKUP_MAX, validateExtras, type Extras } from "./questions";
 import { buildIcs, googleCalendarUrl, navigationLinks, rsvpDeadlinePassed, weddingIsOver, weddingStart } from "./time";
 
@@ -119,8 +120,8 @@ export type PublicGuest = {
 export function publicGuest(g: Guest, phase: Phase): PublicGuest {
   const std = phase === "SAVE_THE_DATE";
   return {
-    firstName: firstName(g.fullName),
-    fullName: g.fullName,
+    firstName: stripEmoji(firstName(g.fullName)),
+    fullName: stripEmoji(g.fullName),
     limit: partyLimit(g),
     status: std ? g.stdStatus : g.rsvpStatus,
     adults: std ? g.stdAdults : g.adults,
@@ -144,24 +145,24 @@ export function publicView(g: Guest, s: Settings, now = new Date()) {
     closed: closedReason(s, phase, now),
     guest: publicGuest(g, phase),
     wedding: {
-      couple: coupleNames(s),
-      brideName: s.brideName,
-      groomName: s.groomName,
+      couple: stripEmoji(coupleNames(s)),
+      brideName: stripEmoji(s.brideName),
+      groomName: stripEmoji(s.groomName),
       dateText: s.weddingDate ? formatHebrewDate(s.weddingDate) : "",
       time: s.weddingTime,
       startsAt: weddingStart(s)?.toISOString() ?? null,
-      venueName: s.venueName,
-      venueAddress: s.venueAddress,
+      venueName: stripEmoji(s.venueName),
+      venueAddress: stripEmoji(s.venueAddress),
       deadlineText: s.rsvpDeadline ? formatHebrewDate(s.rsvpDeadline) : "",
       childrenInvited: s.childrenInvited,
       invitationImageUrl: s.invitationImageUrl,
       coverImageUrl: s.coverImageUrl,
-      headline: s.websiteHeadline,
-      intro: s.websiteIntro,
-      greeting: (s.websiteGreeting || "{name}, נשמח לחגוג איתך!").replaceAll("{name}", firstName(g.fullName)),
-      thankYouAttending: s.thankYouAttending,
-      thankYouDeclined: s.thankYouDeclined,
-      footer: s.websiteFooter,
+      headline: stripEmoji(s.websiteHeadline),
+      intro: stripEmoji(s.websiteIntro),
+      greeting: stripEmoji((s.websiteGreeting || "{name}, נשמח לחגוג איתך!").replaceAll("{name}", firstName(g.fullName))),
+      thankYouAttending: stripEmoji(s.thankYouAttending),
+      thankYouDeclined: stripEmoji(s.thankYouDeclined),
+      footer: stripEmoji(s.websiteFooter),
       showCountdown: s.showCountdown,
       askDietary: s.askDietary,
       dietaryRequired: s.dietaryRequired,
