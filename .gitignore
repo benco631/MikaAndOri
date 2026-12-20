@@ -17,3 +17,5 @@ next-env.d.ts
 npm-debug.log*
 backups/
 *.json.gz
+# Personal photographs (originals) – never committed
+data/couple-photos/

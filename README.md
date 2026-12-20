@@ -4,13 +4,15 @@ A self-hosted system for sending wedding invitations over WhatsApp and managing 
 Each guest receives a personal WhatsApp template message with a unique link to a Hebrew RTL RSVP website. On the website the guest answers yes, no or undecided, sets the number of adults and children with +/− counters, and can update the answer until the deadline. No account is needed, and no AI service is involved.
 
 * **Personal RSVP website** (`/rsvp/<token>`):
-  * mobile first, ivory, olive and gold;
-  * couple names, invitation image, date and venue, countdown, Waze and Google Maps buttons, add to calendar;
+  * mobile first, botanical design: cream, pistachio, caramel and brown, with olive branches and lavender (inline SVG), Frank Ruhl Libre headings;
+  * the couple's photographs: a full-width hero with the names and date, and a "רגעים שלנו" gallery (swipeable carousel on phones, editorial grid on desktop, full-screen lightbox with arrows, keyboard and swipe);
+  * countdown cards, Waze and Google Maps buttons, add to calendar;
   * multiple-choice answers sized to each invitation (adults, children, live total);
   * food requirements (vegan or vegetarian meal counts, allergies with mandatory details) and transportation (with a mandatory pickup location);
   * a confirmation screen; answers can be edited until the deadline.
-  * Section order: names and invitation image → date and countdown → RSVP → venue → Waze/Google Maps → add to calendar.
-  * Icons are thin-outline lucide-react vectors (strokeWidth 1.5, gold/olive palette); the public site contains no emojis, and emojis typed into Settings texts are stripped before display (`src/lib/rsvp/text.ts`).
+  * Section order: sticky navigation → hero photo → countdown → RSVP (pistachio band) → gallery → event details → Waze/Google Maps/calendar → footer.
+  * Icons are thin-outline lucide-react vectors (strokeWidth 1.5); the public site contains no emojis, and emojis typed into Settings texts are stripped before display (`src/lib/rsvp/text.ts`).
+  * **Photos** (admin → "תמונות באתר"): upload, replace, reorder, choose the hero photo and its focus point, write alt texts. Web versions are AVIF/WebP in several widths with all metadata (EXIF, GPS) removed; the untouched originals stay private in `data/uploads/photos/originals`. Photos are personal and are never committed to Git.
   * The admin decides which questions appear and which are mandatory. The dashboard, filters and Excel export include meals, allergies and transport.
   * Texts, images, colors and switches are all editable in Settings.
 * **Secure links:** random unguessable tokens, revoke or regenerate from the guest page, anti-enumeration rate limits, and no ids or phone numbers in URLs.
@@ -66,6 +68,7 @@ To try the legacy chatbot, switch the flow in Settings → "אתר אישורי 
 | `npm run db:seed` | Fictional sample data (refuses to run in production) |
 | `npm run db:backup` | Backup of all data and images → `backups/*.json.gz` |
 | `npm run db:restore -- <file> [--replace]` | Restore a backup (refuses to overwrite existing guests without `--replace`; never resends queued messages) |
+| `npm run photos:import -- <folder or manifest.json> [--replace]` | Add photographs in bulk (same processing as the admin page); a manifest sets order, alt texts, focus points and the hero |
 | `npm run hash-password -- "…"` | Generate `ADMIN_PASSWORD_HASH` for production |
 | `npm run simulate:wedding -- --reset 300` | **Wipes guests** in the dev DB, then plays a fictional 300-guest wedding through the real pipeline and checks every dashboard statistic (simulator mode only) |
 

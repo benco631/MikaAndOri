@@ -5,6 +5,7 @@
 import { test, expect, devices, type Page } from "@playwright/test";
 import "dotenv/config";
 import pg from "pg";
+import sharp from "sharp";
 
 test.describe.configure({ mode: "serial" });
 
@@ -35,7 +36,15 @@ async function noHorizontalOverflow(page: Page) {
   expect(scroll).toBeLessThanOrEqual(client + 1);
 }
 
-test.beforeAll(async () => {
+/** Synthetic test photographs (never the couple's real photos), with camera metadata to be stripped. */
+async function testPhoto(width: number, height: number, color: string) {
+  return sharp({ create: { width, height, channels: 3, background: color } })
+    .jpeg()
+    .withExif({ IFD0: { Copyright: "e2e", ImageDescription: "secret location", Make: "TestCam" } })
+    .toBuffer();
+}
+
+test.beforeAll(async ({ playwright }) => {
   // The real wedding details, as applied by the migration (no time / address invented).
   await sql(
     `UPDATE "WeddingSettings" SET "guestFlow" = 'website', "rsvpPhase" = 'RSVP', "publicRsvpEnabled" = true,
@@ -55,7 +64,23 @@ test.beforeAll(async () => {
       [name, phone, max, token],
     );
   }
+  // Photos go through the real admin upload API (into the test server's own PHOTO_DIR).
+  await sql(`UPDATE "WeddingSettings" SET photos = '[]', "heroPhotoId" = '' WHERE id = 1`);
+  const api = await playwright.request.newContext({ baseURL: "http://localhost:3100" });
+  expect((await api.post("/api/auth/login", { data: { password: "e2e-admin-password" } })).ok()).toBe(true);
+  const uploads: [string, number, number, string][] = [
+    ["portrait.jpg", 900, 1300, "#a6b47c"],
+    ["hero.jpg", 1600, 1000, "#c29a6c"],
+    ["landscape.jpg", 1400, 1000, "#906340"],
+  ];
+  for (const [name, w, h, color] of uploads) {
+    const res = await api.post("/api/photos", { multipart: { file: { name, mimeType: "image/jpeg", buffer: await testPhoto(w, h, color) }, alt: name.replace(".jpg", "") } });
+    expect(res.ok(), await res.text()).toBe(true);
+  }
+  await api.dispose();
 });
+
+const ORDER = ["topnav", "hero", "countdown", "rsvp", "gallery", "details", "actions", "footer"];
 
 /** The public website uses vector icons only: no emoji anywhere in the rendered text or title. */
 const EMOJI_RE = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\uFE0F/u;
@@ -94,8 +119,9 @@ test.describe("guest website – desktop", () => {
     await expect(page.getByTestId("greeting")).toContainText("רותם");
     await expect(page.locator("body")).not.toContainText("541000001");
 
-    // 1 names+image · 2 date+countdown · 3 RSVP · 4 venue · 5 navigation · 6 calendar
-    expect(await sectionOrder(page)).toEqual(["hero", "date", "rsvp", "venue", "nav", "calendar"]);
+    // nav · hero photo · countdown · RSVP · gallery · details · navigation/calendar · footer
+    expect(await sectionOrder(page)).toEqual(ORDER);
+    await expect(page.getByTestId("hero-date")).toHaveText(/29\.07\.2027/);
     await expect(page.getByTestId("nav-waze")).toHaveAttribute("href", /waze\.com.*%D7%92%D7%9F/); // searches "גן הפקאן"
     await expect(page.getByTestId("nav-google")).toHaveAttribute("href", /google\./);
     await expect(page.getByTestId("add-calendar")).toBeVisible();
@@ -208,6 +234,59 @@ test.describe("guest website – desktop", () => {
     expect(rows[0]).toMatchObject({ rsvpStatus: "DECLINED", adults: 0, dietChoices: [], needsTransport: null });
   });
 
+  test("hero photograph, gallery and lightbox", async ({ page, request }) => {
+    await page.goto(`/rsvp/${T_DESKTOP}`);
+    const hero = page.getByTestId("hero-photo");
+    await expect(hero).toHaveAttribute("alt", "hero"); // first landscape photo becomes the hero
+    await expect(hero).toHaveAttribute("fetchpriority", "high");
+    await expect.poll(() => hero.evaluate((i: HTMLImageElement) => i.currentSrc)).toMatch(/-\d+\.avif$/);
+    // Nothing is cut: the hero text sits over the photo, the names and date are readable
+    await expect(page.getByTestId("couple")).toBeVisible();
+
+    // Web versions: AVIF, cached for good, no camera metadata; originals are never served
+    const src = await hero.evaluate((i: HTMLImageElement) => i.currentSrc);
+    const res = await request.get(src);
+    expect(res.headers()["content-type"]).toBe("image/avif");
+    expect(res.headers()["cache-control"]).toContain("immutable");
+    const meta = await sharp(await res.body()).metadata();
+    expect(meta.exif).toBeUndefined();
+    expect(meta.xmp).toBeUndefined();
+    const id = /\/api\/media\/([a-f0-9]{32})-/.exec(src)![1];
+    for (const path of [`/api/media/${id}.jpg`, `/api/media/originals%2F${id}.jpg`, `/api/media/${id}-9999.avif`]) expect((await request.get(path)).status()).toBe(404);
+
+    // Sticky navigation to the gallery
+    await page.getByTestId("navlink-gallery").click();
+    await expect(page.getByTestId("section-gallery")).toBeInViewport();
+    await expect(page.getByTestId("topnav")).toHaveClass(/is-solid/);
+    const items = page.getByTestId("gallery").getByRole("button");
+    await expect(items).toHaveCount(2);
+    // Lazy, responsive, original proportions
+    const img = items.first().locator("img");
+    await expect(img).toHaveAttribute("loading", "lazy");
+    const ratio = await items.first().evaluate((el) => el.getBoundingClientRect().width / el.getBoundingClientRect().height);
+    expect(ratio).toBeCloseTo(900 / 1300, 1);
+
+    // Lightbox: buttons, keyboard (RTL: ArrowLeft = next), Escape, focus returns
+    await items.first().click();
+    const box = page.getByTestId("lightbox");
+    await expect(box).toBeVisible();
+    await expect(page.getByTestId("lightbox-counter")).toHaveText("1 / 2");
+    await expect(page.getByTestId("lightbox-close")).toBeFocused();
+    await page.getByTestId("lightbox-next").click();
+    await expect(page.getByTestId("lightbox-counter")).toHaveText("2 / 2");
+    await expect(page.getByTestId("lightbox-image")).toHaveAttribute("alt", "landscape");
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByTestId("lightbox-counter")).toHaveText("1 / 2");
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByTestId("lightbox-counter")).toHaveText("2 / 2");
+    await page.getByTestId("lightbox-prev").click();
+    await expect(page.getByTestId("lightbox-counter")).toHaveText("1 / 2");
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveCount(0);
+    await expect(items.first()).toBeFocused();
+    await noEmoji(page);
+  });
+
   test("calendar file downloads", async ({ request }) => {
     const res = await request.get(`/rsvp/${T_DESKTOP}/calendar`);
     expect(res.status()).toBe(200);
@@ -226,7 +305,7 @@ test.describe("guest website – mobile", () => {
     await page.goto(`/rsvp/${T_MOBILE}`);
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
     await expect(page.getByTestId("greeting")).toContainText("עומר");
-    expect(await sectionOrder(page)).toEqual(["hero", "date", "rsvp", "venue", "nav", "calendar"]);
+    expect(await sectionOrder(page)).toEqual(ORDER);
     await expect(page.getByTestId("countdown-seconds")).not.toHaveText("–");
     await noHorizontalOverflow(page);
     await page.getByTestId("choice-CONFIRMED").click();
@@ -266,6 +345,30 @@ test.describe("guest website – mobile", () => {
     await expect(page.getByTestId("answer-summary")).toContainText("2");
     await noHorizontalOverflow(page);
     await noEmoji(page);
+  });
+
+  test("mobile: swipeable gallery and full-screen photos", async ({ page }) => {
+    await page.goto(`/rsvp/${T_MOBILE}`);
+    await expect(page.getByTestId("hero-photo")).toBeVisible();
+    // The hero names and date stay above the middle of the photo (where the faces are)
+    const date = await page.getByTestId("hero-date").boundingBox();
+    const heroBox = await page.getByTestId("section-hero").boundingBox();
+    expect(date!.y + date!.height).toBeLessThan(heroBox!.y + heroBox!.height * 0.45);
+    const track = page.getByTestId("gallery");
+    await track.scrollIntoViewIfNeeded();
+    const { scroll, client, snap } = await track.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth, snap: getComputedStyle(el).scrollSnapType }));
+    expect(scroll).toBeGreaterThan(client); // a horizontal carousel…
+    expect(snap).toContain("x");
+    await noHorizontalOverflow(page); // …that never makes the page itself scroll sideways
+    await page.getByTestId("gallery-item-1").tap();
+    await expect(page.getByTestId("lightbox")).toBeVisible();
+    await expect(page.getByTestId("lightbox-counter")).toHaveText("2 / 2");
+    const next = await page.getByTestId("lightbox-next").boundingBox();
+    expect(next!.height).toBeGreaterThanOrEqual(44);
+    await page.getByTestId("lightbox-next").tap();
+    await expect(page.getByTestId("lightbox-counter")).toHaveText("1 / 2");
+    await page.getByTestId("lightbox-close").tap();
+    await expect(page.getByTestId("lightbox")).toHaveCount(0);
   });
 
   test("texts typed in Settings are shown without emojis", async ({ page }) => {
@@ -405,5 +508,44 @@ test.describe("admin tools for the website", () => {
     await page.getByTestId("submit").click();
     await expect(page.getByTestId("confirmation")).toBeVisible();
     await sql(`UPDATE "WeddingSettings" SET "dietaryRequired" = false, "askTransport" = true WHERE id = 1`);
+  });
+
+  test("photos: choose the hero, reorder, describe, add and delete", async ({ page }) => {
+    await login(page);
+    await page.goto("/photos");
+    await expect(page.getByTestId("photos-count")).toContainText("3 תמונות");
+    const ids = async () => (await sql(`SELECT photos, "heroPhotoId" FROM "WeddingSettings" WHERE id = 1`)).rows[0] as { photos: { id: string; alt: string }[]; heroPhotoId: string };
+    const before = await ids();
+
+    // Choose the portrait as the hero
+    await page.getByTestId("photo-hero-0").click();
+    await expect(page.getByText("התמונה הראשית עודכנה")).toBeVisible();
+    expect((await ids()).heroPhotoId).toBe(before.photos[0].id);
+
+    // Reorder: the last photo moves forward
+    await page.getByTestId("photo-up-2").click();
+    await expect.poll(async () => (await ids()).photos.map((p) => p.id)).toEqual([before.photos[0].id, before.photos[2].id, before.photos[1].id]);
+
+    // Alt text
+    await page.getByTestId("photo-alt-1").fill("ערב בגינה");
+    await page.getByTestId("photo-alt-1").blur();
+    await expect(page.getByText("התיאור נשמר")).toBeVisible();
+    expect((await ids()).photos[1].alt).toBe("ערב בגינה");
+
+    // The guest site follows: hero = portrait, gallery in the new order
+    await page.goto("/rsvp/preview");
+    await expect(page.getByTestId("hero-photo")).toHaveAttribute("alt", "portrait");
+    await expect(page.getByTestId("gallery-item-0").locator("img")).toHaveAttribute("alt", "ערב בגינה");
+
+    // Add one more, then delete it
+    await page.goto("/photos");
+    await page.getByTestId("photos-upload").setInputFiles({ name: "new.jpg", mimeType: "image/jpeg", buffer: await testPhoto(1200, 800, "#e9dff6") });
+    await expect(page.getByTestId("photos-count")).toContainText("4 תמונות");
+    page.once("dialog", (d) => d.accept());
+    await page.getByTestId("photo-delete-3").click();
+    await expect(page.getByTestId("photos-count")).toContainText("3 תמונות");
+
+    // Restore the automatic hero for later runs
+    await sql(`UPDATE "WeddingSettings" SET "heroPhotoId" = '' WHERE id = 1`);
   });
 });

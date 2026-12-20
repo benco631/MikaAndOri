@@ -286,10 +286,14 @@ model WeddingSettings {
   coverImageUrl         String   @default("")
   wazeLink              String   @default("")
   googleMapsLink        String   @default("")
-  themeBackground       String   @default("#FBF8F1") // ivory
-  themeSurface          String   @default("#F3EDE1") // cream
-  themePrimary          String   @default("#6B7353") // muted olive
-  themeAccent           String   @default("#B8975A") // subtle gold
+  themeBackground       String   @default("#FCF8ED") // cream
+  themeSurface          String   @default("#E6F0D2") // pale pistachio
+  themePrimary          String   @default("#906340") // brown
+  themeAccent           String   @default("#C29A6C") // caramel
+  /// Couple photographs (web versions under data/uploads/photos), in gallery order. See src/lib/photos-shared.ts.
+  photos                Json     @default("[]")
+  /// Id of the photo shown in the hero; "" = the first landscape photo.
+  heroPhotoId           String   @default("")
 
   // ── Templates for the link-based flow ──
   saveTheDateTemplateName String  @default("wedding_save_the_date")

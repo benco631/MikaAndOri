@@ -35,6 +35,13 @@ admin ──► /rsvp/preview              sample guest (admin session only); ad
 
 One transaction locks the guest row (`SELECT … FOR UPDATE`), writes an `RsvpResponse` history row and updates the guest. Concurrent submissions from several devices are therefore applied in order. The browser sends a `submissionId` (unique index), so a re-sent form is stored once, even when two copies race. Guests can change their answer until the deadline.
 
+**Photographs (`src/lib/photos.ts`, `src/lib/photos-shared.ts`).** An upload (admin API `/api/photos`, ≤ 25 MB, JPEG/PNG/WebP/AVIF, decoded by sharp) is stored twice:
+
+* the original, byte for byte, in `<PHOTO_DIR>/originals/<id>.<ext>` – never served;
+* web versions `<id>-<width>.avif|webp` at 480/828/1200/1920/2560 px (never upscaled), EXIF orientation applied, **no metadata** (sharp writes none: no EXIF, GPS, XMP), plus a 24 px blurred placeholder kept inline.
+
+`PHOTO_DIR` defaults to `data/uploads/photos` (the e2e server uses `test-results/e2e-photos`). The list, its order, alt texts, focus points and the hero choice live in `WeddingSettings.photos` (JSON) and `heroPhotoId` (empty = first landscape photo). `/api/media/<id>-<w>.<ext>` serves web versions publicly with `immutable` caching (a replaced photo gets a new id). The page uses `<picture>` with AVIF and WebP `srcset`/`sizes`, intrinsic width/height (no layout shift), `loading="lazy"` for the gallery and `fetchpriority="high"` for the hero. The hero is cropped with `object-position` at the focus point; gallery photos keep their proportions everywhere.
+
 **Save the Date vs. final RSVP.** `rsvpPhase` decides which answer the page collects:
 
 * Save the Date answers go to `stdStatus`, `stdAdults` and `stdChildren`, and the history row gets phase `SAVE_THE_DATE`. These answers never change `rsvpStatus` and never count in the confirmed numbers. The dashboard shows them separately as an estimate.
@@ -179,7 +186,7 @@ Reminders stop in these cases:
 
 ## Backup and restore (`src/lib/backup.ts`)
 
-`npm run db:backup` (or Settings → backup download) writes a gzip JSON file. It contains every table except the transient `Job` and `WebhookEvent`, the applied migrations, and the uploaded images.
+`npm run db:backup` (or Settings → backup download) writes a gzip JSON file. It contains every table except the transient `Job` and `WebhookEvent`, the applied migrations, the uploaded images and the web versions of the photographs (the private originals are not included – keep your own copy).
 
 `npm run db:restore -- <file>` refuses when guests exist, unless `--replace` is given. It restores everything in one transaction. Messages that were still queued are marked `SKIPPED` (`restored_from_backup`), so a restore never sends anything. Personal links keep working.
 

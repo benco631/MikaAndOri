@@ -16,6 +16,7 @@ import { initialState } from "../conversation/types";
 import { people } from "../conversation/messages";
 import { isWellFormedToken } from "./links";
 import { stripEmoji } from "./text";
+import { parsePhotos, splitHero } from "../photos-shared";
 import { ALLERGY_MAX, EMPTY_EXTRAS, ExtrasError, PICKUP_MAX, validateExtras, type Extras } from "./questions";
 import { buildIcs, googleCalendarUrl, navigationLinks, rsvpDeadlinePassed, weddingIsOver, weddingStart } from "./time";
 
@@ -140,6 +141,7 @@ export function publicGuest(g: Guest, phase: Phase): PublicGuest {
 /** Everything the public page needs. Contains only this guest's own data and public wedding details. */
 export function publicView(g: Guest, s: Settings, now = new Date()) {
   const phase = currentPhase(s);
+  const { hero, gallery } = splitHero(parsePhotos(s.photos), s.heroPhotoId);
   return {
     phase,
     closed: closedReason(s, phase, now),
@@ -149,6 +151,8 @@ export function publicView(g: Guest, s: Settings, now = new Date()) {
       brideName: stripEmoji(s.brideName),
       groomName: stripEmoji(s.groomName),
       dateText: s.weddingDate ? formatHebrewDate(s.weddingDate) : "",
+      /** "29.07.2027" */
+      dateShort: s.weddingDate ? s.weddingDate.split("-").reverse().join(".") : "",
       time: s.weddingTime,
       startsAt: weddingStart(s)?.toISOString() ?? null,
       venueName: stripEmoji(s.venueName),
@@ -172,6 +176,8 @@ export function publicView(g: Guest, s: Settings, now = new Date()) {
       nav: navigationLinks(s),
       googleCalendar: googleCalendarUrl(s),
       hasCalendar: !!buildIcs(s, "x"),
+      heroPhoto: hero ? { ...hero, alt: stripEmoji(hero.alt) } : null,
+      gallery: gallery.map((p) => ({ ...p, alt: stripEmoji(p.alt) })),
       theme: { background: s.themeBackground, surface: s.themeSurface, primary: s.themePrimary, accent: s.themeAccent },
     },
   };

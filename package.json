@@ -24,7 +24,8 @@
     "test:integration": "vitest run tests/integration",
     "test:e2e": "playwright test",
     "postinstall": "prisma generate",
-    "simulate:wedding": "tsx scripts/simulate-wedding.ts"
+    "simulate:wedding": "tsx scripts/simulate-wedding.ts",
+    "photos:import": "tsx scripts/import-photos.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -41,6 +42,7 @@
     "pg": "^8.16.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "sharp": "^0.35.6",
     "tsx": "^4.23.15",
     "zod": "^4.6.7"
   },

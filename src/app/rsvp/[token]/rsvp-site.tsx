@@ -33,6 +33,8 @@ import {
   type DietChoice,
   type ExtrasField,
 } from "@/lib/rsvp/questions";
+import { LavenderSprig, LeafDivider, OliveBranch } from "./botanical";
+import { Gallery, Picture } from "./gallery";
 
 type Mode = "guest" | "admin" | "preview";
 type Status = "CONFIRMED" | "DECLINED" | "UNDECIDED";
@@ -98,10 +100,6 @@ function Reveal({ children, className = "" }: { children: ReactNode; className?:
   );
 }
 
-function Ornament({ className = "" }: { className?: string }) {
-  return <div className={`rsvp-ornament mx-auto ${className}`} aria-hidden />;
-}
-
 const ICONS = {
   calendar: CalendarDays,
   calendarPlus: CalendarPlus,
@@ -158,7 +156,7 @@ function Countdown({ startsAt }: { startsAt: string }) {
   const p = now === null ? null : countdownParts(target, now);
   if (p?.started) {
     return (
-      <p className="mt-6 flex items-center justify-center gap-2 font-display text-2xl text-[var(--primary)]" data-testid="countdown-done">
+      <p className="rsvp-count-card mx-auto flex max-w-sm items-center justify-center gap-2 font-display text-2xl text-[var(--primary)]" data-testid="countdown-done">
         <Icon name="sparkles" size={22} className="rsvp-gold" />
         היום הגדול הגיע
       </p>
@@ -171,13 +169,13 @@ function Countdown({ startsAt }: { startsAt: string }) {
     { key: "seconds", label: "שניות", value: p?.seconds },
   ];
   return (
-    <div className="mt-6 flex justify-center gap-2 sm:gap-5" role="timer" aria-label="ספירה לאחור לחתונה" data-testid="countdown" data-target={startsAt}>
+    <div className="mx-auto grid max-w-xl grid-cols-4 gap-2 sm:gap-4" role="timer" aria-label="ספירה לאחור לחתונה" data-testid="countdown" data-target={startsAt}>
       {parts.map((x) => (
-        <div key={x.key} className="w-[4.25rem] text-center sm:w-20">
-          <div className="font-display text-3xl tabular-nums text-[var(--primary)] sm:text-4xl" style={{ direction: "ltr" }} data-testid={`countdown-${x.key}`}>
+        <div key={x.key} className="rsvp-count-card">
+          <div className="font-display text-[2rem] leading-none tabular-nums text-[var(--primary)] sm:text-[2.75rem]" style={{ direction: "ltr" }} data-testid={`countdown-${x.key}`}>
             {x.value === undefined ? "–" : String(x.value).padStart(2, "0")}
           </div>
-          <div className="mt-1 text-xs tracking-widest text-[var(--ink-soft)]">{x.label}</div>
+          <div className="mt-2 text-[0.8rem] tracking-[0.12em] text-[var(--ink-soft)] sm:text-sm">{x.label}</div>
         </div>
       ))}
     </div>
@@ -223,6 +221,64 @@ function FieldError({ id, text }: { id: string; text: string }) {
 
 // ── Page ──
 
+const NAV_LINKS = [
+  { href: "#rsvp", label: "אישור הגעה", id: "rsvp" },
+  { href: "#gallery", label: "רגעים שלנו", id: "gallery" },
+  { href: "#details", label: "פרטי האירוע", id: "details" },
+];
+
+/** Sticky navigation: transparent over the hero photo, cream once the page scrolls past it. */
+function TopNav({ overPhoto, hasGallery, monogram }: { overPhoto: boolean; hasGallery: boolean; monogram: string }) {
+  const [solid, setSolid] = useState(!overPhoto);
+  useEffect(() => {
+    if (!overPhoto) return;
+    let frame = 0;
+    const update = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const hero = document.querySelector<HTMLElement>("[data-section='hero']");
+        setSolid(!hero || hero.getBoundingClientRect().bottom < 72);
+      });
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [overPhoto]);
+  return (
+    <nav className={`rsvp-topnav ${solid ? "is-solid" : ""}`} aria-label="ניווט באתר" data-section="topnav" data-testid="topnav">
+      <a href="#top" className="font-display text-xl leading-none tracking-wide" aria-label="לראש העמוד">
+        {monogram}
+      </a>
+      <ul className="flex items-center gap-4 text-[0.92rem] sm:gap-8 sm:text-base">
+        {NAV_LINKS.filter((l) => hasGallery || l.id !== "gallery").map((l) => (
+          <li key={l.id}>
+            <a href={l.href} className="rsvp-navlink" data-testid={`navlink-${l.id}`}>
+              {l.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+function SectionTitle({ id, title, sub }: { id: string; title: string; sub?: string }) {
+  return (
+    <div className="text-center">
+      <h2 id={id} className="font-display text-[2.1rem] leading-tight text-[var(--primary)] sm:text-[2.6rem]">
+        {title}
+      </h2>
+      <LeafDivider className="mt-3" />
+      {sub && <p className="mx-auto mt-3 max-w-md text-[var(--ink-soft)]">{sub}</p>}
+    </div>
+  );
+}
+
 export function RsvpSite({ view, token, mode }: { view: PublicView; token: string; mode: Mode }) {
   const w = view.wedding;
   const vars = {
@@ -231,163 +287,221 @@ export function RsvpSite({ view, token, mode }: { view: PublicView; token: strin
     "--primary": w.theme.primary,
     "--accent": w.theme.accent,
   } as CSSProperties;
-  const hasCover = !!w.coverImageUrl;
+  const hero = w.heroPhoto;
+  const coverUrl = !hero && w.coverImageUrl ? w.coverImageUrl : "";
+  const overPhoto = !!(hero || coverUrl);
   const hasNav = !!(w.nav.waze || w.nav.google);
   const hasCalendar = !!(w.hasCalendar || w.googleCalendar);
+  const monogram = w.brideName && w.groomName ? `${w.brideName[0]}·${w.groomName[0]}` : w.couple;
+  const names =
+    w.brideName && w.groomName ? (
+      <>
+        <span>{w.brideName}</span>
+        <span className="rsvp-amp mx-3 sm:mx-5">&amp;</span>
+        <span>{w.groomName}</span>
+      </>
+    ) : (
+      w.couple
+    );
 
   return (
-    <main className="rsvp-shell min-h-screen overflow-x-hidden" style={vars}>
+    <main id="top" className="rsvp-shell min-h-screen overflow-x-clip" style={vars}>
       {mode !== "guest" && (
-        <div className="sticky top-0 z-20 bg-[var(--primary)] px-4 py-2 text-center text-sm text-white" data-testid="admin-banner">
+        <div className="relative z-40 bg-[var(--primary)] px-4 py-2 text-center text-sm text-white" data-testid="admin-banner">
           {mode === "preview" ? "תצוגה מקדימה למנהלים – אורח/ת לדוגמה, השליחה לא נשמרת" : "אתם צופים בעמוד של אורח/ת כמנהלים – שליחת הטופס תעדכן את התשובה שלו/ה"}
         </div>
       )}
 
-      {/* 1. Names + main invitation image */}
-      <header
-        className="relative flex flex-col items-center px-6 pb-10 pt-16 text-center sm:pt-24"
-        data-section="hero"
-        data-testid="section-hero"
-        style={
-          hasCover
-            ? { backgroundImage: `linear-gradient(to bottom, color-mix(in srgb, var(--bg) 25%, transparent), var(--bg) 92%), url("${w.coverImageUrl}")`, backgroundSize: "cover", backgroundPosition: "center top" }
-            : { backgroundImage: "radial-gradient(ellipse at top, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%)" }
-        }
-      >
-        <p className="rsvp-fade text-sm font-semibold uppercase tracking-[0.35em] rsvp-gold">{w.headline || (view.phase === "SAVE_THE_DATE" ? "שמרו את התאריך" : "מתחתנים")}</p>
-        <h1 className="rsvp-fade rsvp-delay-1 mt-6 font-display text-5xl font-medium leading-tight text-[var(--primary)] sm:text-7xl" data-testid="couple">
-          {w.brideName && w.groomName ? (
-            <>
-              <span className="block sm:inline">{w.brideName}</span>
-              <span className="mx-4 block font-light rsvp-gold sm:inline">&</span>
-              <span className="block sm:inline">{w.groomName}</span>
-            </>
-          ) : (
-            w.couple
-          )}
-        </h1>
-        <Ornament className="rsvp-fade rsvp-delay-2 mt-8" />
-        <p className="rsvp-fade rsvp-delay-2 mt-7 font-display text-2xl text-[var(--primary)] sm:text-3xl" data-testid="greeting">
-          {w.greeting}
-        </p>
-        {w.intro && <p className="rsvp-fade rsvp-delay-3 mx-auto mt-4 max-w-lg whitespace-pre-line text-lg leading-relaxed text-[var(--ink-soft)]">{w.intro}</p>}
-        {w.invitationImageUrl && (
-          <figure className="rsvp-fade rsvp-delay-3 rsvp-card mx-auto mt-9 w-full max-w-md overflow-hidden p-3" data-testid="invitation-image">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={w.invitationImageUrl} alt={`ההזמנה לחתונה של ${w.couple}`} className="w-full rounded-[1.25rem]" decoding="async" />
-          </figure>
-        )}
-      </header>
+      {/* 1. Sticky navigation */}
+      <TopNav overPhoto={overPhoto} hasGallery={w.gallery.length > 0} monogram={monogram} />
 
-      <div className="mx-auto max-w-2xl space-y-10 px-5 pb-20">
-        {/* 2. Date + countdown */}
-        {(w.dateText || w.startsAt) && (
-          <section className="text-center" data-section="date" data-testid="section-date" aria-label="מועד החתונה">
-            {w.dateText && (
-              <p className="flex items-center justify-center gap-2 text-xl sm:text-2xl" data-testid="wedding-date">
-                <span className="rsvp-gold">
-                  <Icon name="calendar" />
-                </span>
-                {w.dateText}
+      {/* 2. Hero: the couple's photograph with names and date */}
+      {overPhoto ? (
+        <header className="rsvp-hero" data-section="hero" data-testid="section-hero">
+          {hero ? (
+            <Picture
+              photo={hero}
+              sizes="100vw"
+              eager
+              className="absolute inset-0"
+              imgClassName="rsvp-hero-img h-full w-full object-cover"
+              style={{ objectPosition: `${hero.focusX}% ${hero.focusY}%` }}
+              testId="hero-photo"
+            />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={coverUrl} alt="" className="rsvp-hero-img absolute inset-0 h-full w-full object-cover" data-testid="hero-photo" />
+          )}
+          <div className="rsvp-hero-scrim" aria-hidden />
+          <div className="relative z-10 flex flex-col items-center px-5 pt-20 text-center text-white sm:pt-32">
+            <p className="rsvp-fade rsvp-eyebrow text-[#fbf3e3]">{w.headline || (view.phase === "SAVE_THE_DATE" ? "שמרו את התאריך" : "מתחתנים")}</p>
+            <h1 className="rsvp-fade rsvp-delay-1 rsvp-hero-names mt-3 whitespace-nowrap font-display text-[2.9rem] font-medium leading-[1.1] min-[400px]:text-[3.2rem] sm:mt-4 sm:text-[5.6rem]" data-testid="couple">
+              {names}
+            </h1>
+            {w.dateShort && (
+              <p className="rsvp-fade rsvp-delay-2 rsvp-hero-date mt-3 font-display text-xl tracking-[0.18em] sm:mt-5 sm:text-2xl" data-testid="hero-date">
+                <span aria-hidden className="rsvp-hero-line" />
+                <span style={{ direction: "ltr", unicodeBidi: "isolate" }}>{w.dateShort}</span>
+                <span aria-hidden className="rsvp-hero-line" />
               </p>
+            )}
+            {w.venueName && <p className="rsvp-fade rsvp-delay-3 mt-2 text-base tracking-wide text-[#fbf3e3] sm:text-lg">{w.venueName}</p>}
+          </div>
+        </header>
+      ) : (
+        <header className="relative px-6 pb-16 pt-20 text-center sm:pt-28" data-section="hero" data-testid="section-hero">
+          <OliveBranch className="pointer-events-none absolute -top-2 right-0 w-48 opacity-70 sm:w-72" />
+          <OliveBranch flip className="pointer-events-none absolute -top-2 left-0 w-48 opacity-70 sm:w-72" />
+          <p className="rsvp-fade rsvp-eyebrow text-[var(--accent)]">{w.headline || (view.phase === "SAVE_THE_DATE" ? "שמרו את התאריך" : "מתחתנים")}</p>
+          <h1 className="rsvp-fade rsvp-delay-1 mt-4 font-display text-[3.4rem] font-medium leading-[1.05] text-[var(--primary)] sm:text-[5.6rem]" data-testid="couple">
+            {names}
+          </h1>
+          {w.dateShort && (
+            <p className="rsvp-fade rsvp-delay-2 mt-5 font-display text-xl tracking-[0.18em] text-[var(--primary)] sm:text-2xl" data-testid="hero-date">
+              <span style={{ direction: "ltr", unicodeBidi: "isolate" }}>{w.dateShort}</span>
+            </p>
+          )}
+          {w.invitationImageUrl && (
+            <figure className="rsvp-fade rsvp-delay-3 rsvp-card mx-auto mt-9 w-full max-w-md overflow-hidden p-3" data-testid="invitation-image">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={w.invitationImageUrl} alt={`ההזמנה לחתונה של ${w.couple}`} className="w-full rounded-[1.25rem]" decoding="async" />
+            </figure>
+          )}
+        </header>
+      )}
+
+      {/* 3. Countdown and the personal greeting */}
+      <section className={`relative z-10 px-4 ${overPhoto ? "-mt-14 sm:-mt-16" : ""}`} data-section="countdown" data-testid="section-countdown" aria-label="ספירה לאחור">
+        {w.showCountdown && w.startsAt && <Countdown startsAt={w.startsAt} />}
+        <div className="mx-auto mt-12 max-w-xl text-center">
+          <LavenderSprig className="mx-auto h-16 w-6" />
+          <p className="mt-3 font-display text-[1.75rem] leading-snug text-[var(--primary)] sm:text-[2rem]" data-testid="greeting">
+            {w.greeting}
+          </p>
+          {w.intro && <p className="mx-auto mt-4 max-w-lg whitespace-pre-line text-lg leading-relaxed text-[var(--ink-soft)]">{w.intro}</p>}
+        </div>
+      </section>
+
+      {/* 4. RSVP questionnaire, on a soft pistachio band */}
+      <section id="rsvp" className="rsvp-band mt-14" data-section="rsvp" data-testid="section-rsvp" aria-labelledby="rsvp-title">
+        <svg className="rsvp-arch" viewBox="0 0 1440 56" preserveAspectRatio="none" aria-hidden focusable="false">
+          <path d="M0 56 C 380 0 1060 0 1440 56 Z" />
+        </svg>
+        <div className="rsvp-band-body">
+          <OliveBranch className="pointer-events-none absolute -top-4 right-2 w-40 opacity-80 sm:right-10 sm:w-60" />
+          <LavenderSprig flip className="pointer-events-none absolute bottom-6 left-3 hidden h-28 w-9 opacity-80 sm:block" />
+          <div className="relative mx-auto max-w-2xl px-5 py-6 sm:px-8">
+            <RsvpForm view={view} token={token} mode={mode} />
+          </div>
+        </div>
+        <svg className="rsvp-arch rsvp-arch-bottom" viewBox="0 0 1440 56" preserveAspectRatio="none" aria-hidden focusable="false">
+          <path d="M0 0 C 380 56 1060 56 1440 0 Z" />
+        </svg>
+      </section>
+
+      {/* 5. Gallery */}
+      {w.gallery.length > 0 && (
+        <section id="gallery" className="mx-auto mt-16 max-w-6xl px-0 md:px-6" data-section="gallery" data-testid="section-gallery" aria-labelledby="gallery-title">
+          <div className="px-5">
+            <SectionTitle id="gallery-title" title="רגעים שלנו" sub="כמה מהרגעים שהביאו אותנו עד לכאן" />
+          </div>
+          <Reveal className="mt-9">
+            <Gallery photos={w.gallery} />
+          </Reveal>
+          <p className="mt-3 flex items-center justify-center gap-1.5 text-sm text-[var(--ink-soft)] md:hidden">החליקו לתמונות נוספות · הקישו להגדלה</p>
+        </section>
+      )}
+
+      {/* 6. Wedding details */}
+      <section id="details" className="mx-auto mt-20 max-w-2xl px-5" data-section="details" data-testid="section-details" aria-labelledby="details-title">
+        <SectionTitle id="details-title" title="פרטי האירוע" />
+        <Reveal>
+          <dl className="rsvp-card relative mt-8 space-y-6 overflow-hidden p-7 text-lg sm:p-9">
+            <OliveBranch flip className="pointer-events-none absolute -bottom-3 -left-6 w-36 opacity-40" />
+            {w.dateText && (
+              <DetailRow icon="calendar" term="תאריך">
+                <span data-testid="wedding-date">{w.dateText}</span>
+              </DetailRow>
             )}
             {w.time && (
-              <p className="mt-2 flex items-center justify-center gap-2 text-lg text-[var(--ink-soft)]" data-testid="wedding-time">
-                <span className="rsvp-gold">
-                  <Icon name="clock" />
+              <DetailRow icon="clock" term="שעה">
+                <span data-testid="wedding-time">
+                  קבלת פנים בשעה <span style={{ direction: "ltr", unicodeBidi: "isolate" }}>{w.time}</span>
                 </span>
-                קבלת פנים בשעה <span style={{ direction: "ltr", unicodeBidi: "embed" }}>{w.time}</span>
-              </p>
+              </DetailRow>
             )}
-            {w.showCountdown && w.startsAt && <Countdown startsAt={w.startsAt} />}
-          </section>
-        )}
-
-        {/* 3. RSVP questionnaire */}
-        <section id="rsvp" className="rsvp-card scroll-mt-16 p-6 sm:p-9" data-section="rsvp" data-testid="section-rsvp" aria-labelledby="rsvp-title">
-          <RsvpForm view={view} token={token} mode={mode} />
-        </section>
-
-        {/* 4. Venue and arrival */}
-        {(w.venueName || w.venueAddress || w.time) && (
+            {(w.venueName || w.venueAddress) && (
+              <DetailRow icon="pin" term="מקום">
+                {w.venueName && (
+                  <span className="block font-semibold" data-testid="venue-name">
+                    {w.venueName}
+                  </span>
+                )}
+                {w.venueAddress && <span className="block text-[var(--ink-soft)]">{w.venueAddress}</span>}
+              </DetailRow>
+            )}
+          </dl>
+        </Reveal>
+        {overPhoto && w.invitationImageUrl && (
           <Reveal>
-            <section className="rsvp-card p-7 sm:p-9" data-section="venue" data-testid="section-venue" aria-labelledby="venue-title">
-              <h2 id="venue-title" className="text-center font-display text-3xl text-[var(--primary)]">
-                המקום והגעה
-              </h2>
-              <Ornament className="mt-4" />
-              <dl className="mt-7 space-y-5 text-lg">
-                {(w.venueName || w.venueAddress) && (
-                  <div className="flex items-start gap-4">
-                    <dt className="mt-0.5 rsvp-gold">
-                      <Icon name="pin" />
-                      <span className="sr-only">מקום</span>
-                    </dt>
-                    <dd>
-                      {w.venueName && (
-                        <div className="font-semibold" data-testid="venue-name">
-                          {w.venueName}
-                        </div>
-                      )}
-                      {w.venueAddress && <div className="text-[var(--ink-soft)]">{w.venueAddress}</div>}
-                    </dd>
-                  </div>
-                )}
-                {w.time && (
-                  <div className="flex items-start gap-4">
-                    <dt className="mt-0.5 rsvp-gold">
-                      <Icon name="clock" />
-                      <span className="sr-only">שעה</span>
-                    </dt>
-                    <dd>
-                      קבלת פנים בשעה <span style={{ direction: "ltr", unicodeBidi: "embed" }}>{w.time}</span>
-                    </dd>
-                  </div>
-                )}
-              </dl>
-            </section>
+            <figure className="rsvp-card mx-auto mt-8 w-full max-w-md overflow-hidden p-3" data-testid="invitation-image">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={w.invitationImageUrl} alt={`ההזמנה לחתונה של ${w.couple}`} className="w-full rounded-[1.25rem]" loading="lazy" decoding="async" />
+            </figure>
           </Reveal>
         )}
+      </section>
 
-        {/* 5. Navigation */}
-        {hasNav && (
-          <section className="grid gap-3 sm:grid-cols-2" data-section="nav" data-testid="section-nav" aria-label="ניווט למקום">
-            {w.nav.waze && (
-              <a className="rsvp-btn rsvp-btn-outline" href={w.nav.waze} target="_blank" rel="noopener noreferrer" data-testid="nav-waze">
-                <Icon name="nav" /> ניווט ב-Waze
-              </a>
-            )}
-            {w.nav.google && (
-              <a className="rsvp-btn rsvp-btn-outline" href={w.nav.google} target="_blank" rel="noopener noreferrer" data-testid="nav-google">
-                <Icon name="pin" /> Google Maps
-              </a>
-            )}
-          </section>
+      {/* 7. Navigation and calendar */}
+      {(hasNav || hasCalendar) && (
+        <section className="mx-auto mt-8 grid max-w-2xl gap-3 px-5 sm:grid-cols-2" data-section="actions" data-testid="section-actions" aria-label="ניווט והוספה ליומן">
+          {w.nav.waze && (
+            <a className="rsvp-btn rsvp-btn-outline" href={w.nav.waze} target="_blank" rel="noopener noreferrer" data-testid="nav-waze">
+              <Icon name="nav" /> ניווט ב-Waze
+            </a>
+          )}
+          {w.nav.google && (
+            <a className="rsvp-btn rsvp-btn-outline" href={w.nav.google} target="_blank" rel="noopener noreferrer" data-testid="nav-google">
+              <Icon name="pin" /> Google Maps
+            </a>
+          )}
+          {w.hasCalendar && (
+            <a className="rsvp-btn rsvp-btn-outline" href={`/rsvp/${token}/calendar`} data-testid="add-calendar">
+              <Icon name="calendarPlus" /> הוספה ליומן
+            </a>
+          )}
+          {w.googleCalendar && (
+            <a className="rsvp-btn rsvp-btn-outline" href={w.googleCalendar} target="_blank" rel="noopener noreferrer" data-testid="add-google-calendar">
+              <Icon name="calendarPlus" /> Google Calendar
+            </a>
+          )}
+        </section>
+      )}
+
+      {/* 8. Footer */}
+      <footer className="relative mt-20 overflow-hidden px-6 pb-14 pt-12 text-center" data-section="footer" data-testid="footer">
+        <OliveBranch className="mx-auto w-44 opacity-90" />
+        <p className="mt-4 font-display text-3xl text-[var(--primary)]">{w.couple}</p>
+        {w.dateShort && (
+          <p className="mt-2 tracking-[0.2em] text-[var(--ink-soft)]" style={{ direction: "ltr" }}>
+            {w.dateShort}
+          </p>
         )}
-
-        {/* 6. Add to calendar */}
-        {hasCalendar && (
-          <section className="grid gap-3 sm:grid-cols-2" data-section="calendar" data-testid="section-calendar" aria-label="הוספה ליומן">
-            {w.hasCalendar && (
-              <a className="rsvp-btn rsvp-btn-outline" href={`/rsvp/${token}/calendar`} data-testid="add-calendar">
-                <Icon name="calendarPlus" /> הוספה ליומן
-              </a>
-            )}
-            {w.googleCalendar && (
-              <a className="rsvp-btn rsvp-btn-outline" href={w.googleCalendar} target="_blank" rel="noopener noreferrer" data-testid="add-google-calendar">
-                <Icon name="calendarPlus" /> Google Calendar
-              </a>
-            )}
-          </section>
-        )}
-
-        <footer className="pt-4 text-center">
-          <Ornament />
-          {w.footer && <p className="mx-auto mt-6 max-w-md whitespace-pre-line text-[var(--ink-soft)]">{w.footer}</p>}
-          <p className="mt-6 font-display text-2xl text-[var(--primary)]">{w.couple}</p>
-        </footer>
-      </div>
+        {w.footer && <p className="mx-auto mt-5 max-w-md whitespace-pre-line text-[var(--ink-soft)]">{w.footer}</p>}
+      </footer>
     </main>
+  );
+}
+
+function DetailRow({ icon, term, children }: { icon: "calendar" | "clock" | "pin"; term: string; children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-4">
+      <dt className="rsvp-detail-icon">
+        <Icon name={icon} size={20} />
+        <span className="sr-only">{term}</span>
+      </dt>
+      <dd className="pt-1.5">{children}</dd>
+    </div>
   );
 }
 
@@ -573,7 +687,7 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
         <h2 id="rsvp-title" className="font-display text-3xl text-[var(--primary)]">
           {std ? "שמרו את התאריך" : "אישור הגעה"}
         </h2>
-        <Ornament className="mt-4" />
+        <LeafDivider className="mt-3" />
         {answered && <AnswerSummary guest={guest} std={std} />}
         <p className="mt-6 text-lg text-[var(--ink-soft)]">{closedText}</p>
       </div>
@@ -636,7 +750,7 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
       <h2 id="rsvp-title" className="text-center font-display text-3xl text-[var(--primary)]">
         {std ? "תוכלו להגיע?" : "אישור הגעה"}
       </h2>
-      <Ornament className="mt-4" />
+      <LeafDivider className="mt-3" />
       <p className="mt-5 text-center text-[var(--ink-soft)]">
         {std ? "זו עדיין לא ההזמנה הרשמית – רק נשמח לדעת אם לשמור לכם מקום." : w.deadlineText ? `נשמח לתשובתכם עד ${w.deadlineText}` : "נשמח לדעת אם תגיעו"}
       </p>
@@ -732,7 +846,7 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
               {f.diet.includes("allergy") && (
                 <label className="mt-5 block" data-field="allergy">
                   <span className="mb-1.5 block font-semibold">
-                    {QUESTION_TEXT.allergy} <span className="text-red-700">*</span>
+                    {QUESTION_TEXT.allergy} <span className="rsvp-error" aria-hidden>*</span>
                   </span>
                   <input
                     className="rsvp-input"
@@ -780,7 +894,7 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
               {f.transport === true && (
                 <label className="mt-5 block" data-field="pickup">
                   <span className="mb-1.5 block font-semibold">
-                    {QUESTION_TEXT.pickup} <span className="text-red-700">*</span>
+                    {QUESTION_TEXT.pickup} <span className="rsvp-error" aria-hidden>*</span>
                   </span>
                   <input
                     className="rsvp-input"

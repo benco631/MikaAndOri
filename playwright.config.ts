@@ -34,6 +34,8 @@ export default defineConfig({
       WHATSAPP_APP_SECRET: "e2e-app-secret",
       WHATSAPP_VERIFY_TOKEN: "e2e-verify",
       APP_BASE_URL: `http://localhost:${PORT}`,
+      // Test photos never mix with the real ones in data/uploads/photos.
+      PHOTO_DIR: "test-results/e2e-photos",
     },
   },
 });

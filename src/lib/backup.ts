@@ -16,6 +16,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./db";
+import { PHOTO_DIR, PHOTO_FILE_RE } from "./photos";
 
 export const BACKUP_FORMAT = 1;
 const UPLOAD_DIR = path.join(process.cwd(), "data", "uploads");
@@ -61,6 +62,10 @@ export async function createBackup(opts: { includeUploads?: boolean } = {}): Pro
     const names = await readdir(UPLOAD_DIR).catch(() => [] as string[]);
     for (const name of names.filter((n) => UPLOAD_NAME.test(n))) {
       uploads.push({ name, base64: (await readFile(path.join(UPLOAD_DIR, name))).toString("base64") });
+    }
+    // Web versions of the couple's photographs (the private originals are not part of a backup).
+    for (const name of (await readdir(PHOTO_DIR).catch(() => [] as string[])).filter((n) => PHOTO_FILE_RE.test(n))) {
+      uploads.push({ name: `photos/${name}`, base64: (await readFile(path.join(PHOTO_DIR, name))).toString("base64") });
     }
   }
   const tables = { weddingSettings, guests, campaigns, messages, rsvpResponses, campaignRecipients, auditLogs, usageCounters, systemState };
@@ -147,8 +152,11 @@ export async function restoreBackup(data: BackupData, opts: { replace?: boolean 
   if (data.uploads?.length) {
     await mkdir(UPLOAD_DIR, { recursive: true });
     for (const u of data.uploads) {
-      if (!UPLOAD_NAME.test(u.name)) continue; // never write outside the upload folder
-      await writeFile(path.join(UPLOAD_DIR, u.name), Buffer.from(u.base64, "base64"));
+      // Only known file name shapes: never write outside the upload folders.
+      const photo = u.name.startsWith("photos/") ? u.name.slice("photos/".length) : null;
+      if (photo !== null ? !PHOTO_FILE_RE.test(photo) : !UPLOAD_NAME.test(u.name)) continue;
+      if (photo !== null) await mkdir(PHOTO_DIR, { recursive: true });
+      await writeFile(photo !== null ? path.join(PHOTO_DIR, photo) : path.join(UPLOAD_DIR, u.name), Buffer.from(u.base64, "base64"));
       restoredUploads++;
     }
   }
