@@ -54,8 +54,8 @@ export function Picture({
 }
 
 /**
- * "רגעים שלנו": a swipeable carousel on phones, an editorial masonry grid on larger screens.
- * Photos keep their original proportions everywhere (never cropped). Any photo opens the lightbox.
+ * "רגעים שלנו": a swipeable carousel on phones, a three-column grid of even tiles on larger screens.
+ * Tiles are cropped around each photo's focus point (set by the admin); the lightbox shows the whole photo.
  */
 export function Gallery({ photos }: { photos: Photo[] }) {
   const [open, setOpen] = useState<number | null>(null);
@@ -102,7 +102,7 @@ export function Gallery({ photos }: { photos: Photo[] }) {
             key={p.id}
             type="button"
             className="rsvp-gallery-item group"
-            style={{ aspectRatio: `${p.width} / ${p.height}`, "--ar": p.width / p.height, "--i": i } as CSSProperties}
+            style={{ "--i": i } as CSSProperties}
             onClick={(e) => {
               opener.current = e.currentTarget;
               setOpen(i);
@@ -110,7 +110,13 @@ export function Gallery({ photos }: { photos: Photo[] }) {
             aria-label={`הגדלת התמונה: ${p.alt || `תמונה ${i + 1}`}`}
             data-testid={`gallery-item-${i}`}
           >
-            <Picture photo={p} sizes="(min-width: 1100px) 340px, (min-width: 768px) 31vw, 82vw" className="block h-full w-full" imgClassName="h-full w-full object-contain" />
+            <Picture
+              photo={p}
+              sizes="(min-width: 1100px) 330px, (min-width: 768px) 31vw, 80vw"
+              className="block h-full w-full"
+              imgClassName="h-full w-full object-cover"
+              style={{ objectPosition: `${p.focusX}% ${p.focusY}%` }}
+            />
             <span className="rsvp-gallery-zoom" aria-hidden>
               <Expand size={16} strokeWidth={1.5} absoluteStrokeWidth />
             </span>

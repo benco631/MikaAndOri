@@ -77,7 +77,7 @@ body {
   }
 }
 
-/* Navigation */
+/* Navigation: a solid cream bar, links with thin separators, a menu button */
 .rsvp-topnav {
   position: sticky;
   top: 0;
@@ -86,19 +86,18 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 0 1.25rem;
-  color: #fffaf0;
-  text-shadow: 0 1px 10px rgb(30 20 10 / 45%);
-  transition: background-color 0.35s ease, color 0.35s ease, box-shadow 0.35s ease;
-}
-.rsvp-topnav.is-solid {
-  background: color-mix(in srgb, var(--bg) 93%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  gap: 0.75rem;
+  padding: 0 1rem 0 0.5rem;
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   color: var(--primary-ink);
-  text-shadow: none;
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--caramel) 40%, transparent);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--caramel) 30%, transparent);
+}
+@media (min-width: 640px) {
+  .rsvp-topnav {
+    padding: 0 2.5rem 0 1.5rem;
+  }
 }
 .rsvp-navlink {
   position: relative;
@@ -119,21 +118,64 @@ body {
 .rsvp-navlink:hover::after {
   transform: scaleX(1);
 }
+.rsvp-nav-sep {
+  width: 1px;
+  height: 1.3rem;
+  margin: 0 0.85rem;
+  background: color-mix(in srgb, var(--caramel) 70%, transparent);
+}
+@media (min-width: 640px) {
+  .rsvp-nav-sep {
+    margin: 0 1.6rem;
+  }
+}
+.rsvp-menu-btn {
+  width: 2.75rem;
+  height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: var(--primary-ink);
+}
+.rsvp-menu-btn:hover {
+  background: color-mix(in srgb, var(--caramel) 14%, transparent);
+}
+.rsvp-menu {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  inset-inline-end: 0.75rem;
+  min-width: 13rem;
+  padding: 0.5rem;
+  border-radius: 1.1rem;
+  background: var(--paper);
+  border: 1px solid color-mix(in srgb, var(--caramel) 45%, transparent);
+  box-shadow: 0 18px 40px -24px rgb(70 50 20 / 45%);
+  animation: rsvp-zoom-in 0.2s ease both;
+}
+.rsvp-menu a {
+  display: block;
+  padding: 0.7rem 0.9rem;
+  border-radius: 0.7rem;
+}
+.rsvp-menu a:hover {
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
 
-/* Hero */
+/* Hero: the photo with a wavy lower edge, botanical touches, names beside the couple */
 .rsvp-hero {
   position: relative;
-  margin-top: -3.5rem;
-  height: 88svh;
-  min-height: 540px;
-  max-height: 1000px;
+  height: 66svh;
+  min-height: 440px;
+  max-height: 640px;
   overflow: hidden;
   background: #cdbb9c;
 }
-@media (min-width: 640px) {
+@media (min-width: 768px) {
   .rsvp-hero {
-    height: 100svh;
-    min-height: 620px;
+    height: min(78vh, 720px);
+    min-height: 520px;
+    max-height: none;
   }
 }
 .rsvp-hero-img {
@@ -142,34 +184,196 @@ body {
 .rsvp-hero-scrim {
   position: absolute;
   inset: 0;
-  background:
-    linear-gradient(to bottom, rgb(38 26 14 / 0.55) 0%, rgb(38 26 14 / 0.3) 28%, rgb(38 26 14 / 0) 50%),
-    linear-gradient(to top, color-mix(in srgb, var(--bg) 90%, transparent) 0%, transparent 12%);
+  background: linear-gradient(to bottom, rgb(38 26 14 / 0.5) 0%, rgb(38 26 14 / 0.25) 32%, rgb(38 26 14 / 0) 52%);
+}
+.rsvp-hero-text {
+  position: absolute;
+  inset-inline: 0;
+  top: 1.25rem;
+  z-index: 2;
+  padding: 0 1rem;
+  text-align: center;
+}
+@media (min-width: 768px) {
+  /* Desktop: the text sits on the left half, beside the couple */
+  .rsvp-hero-scrim {
+    background: linear-gradient(to right, rgb(38 26 14 / 0.5) 0%, rgb(38 26 14 / 0.28) 30%, rgb(38 26 14 / 0) 50%);
+  }
+  .rsvp-hero-text {
+    top: 50%;
+    inset-inline: auto 3%;
+    width: 42%;
+    translate: 0 -58%;
+  }
 }
 .rsvp-hero-names {
-  text-shadow: 0 2px 26px rgb(20 12 4 / 40%);
+  text-shadow: 0 2px 24px rgb(20 12 4 / 40%);
 }
 .rsvp-amp {
-  font-weight: 300;
+  font-weight: 400;
   font-style: italic;
-  color: #f3e2c4;
 }
 .rsvp-hero-date {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.9rem;
   text-shadow: 0 1px 12px rgb(20 12 4 / 45%);
 }
 .rsvp-hero-line {
-  width: 2.5rem;
+  width: 3.5rem;
   height: 1px;
   background: currentColor;
-  opacity: 0.75;
+  opacity: 0.8;
+}
+.rsvp-sprig-light {
+  --pistachio: #e9eecf;
+  --olive-stem: #eef1dd;
+  --olive-fruit: #dfe6bf;
+  filter: drop-shadow(0 1px 6px rgb(20 12 4 / 35%));
+}
+.rsvp-hero-olive {
+  position: absolute;
+  z-index: 1;
+  top: -0.75rem;
+  left: -2.5rem;
+  width: 9rem;
+  rotate: 128deg;
+  opacity: 0.9;
+  pointer-events: none;
+}
+.rsvp-hero-lavender {
+  position: absolute;
+  z-index: 1;
+  bottom: 1.5rem;
+  left: -0.5rem;
+  height: 7.5rem;
+  opacity: 0.95;
+}
+@media (min-width: 768px) {
+  .rsvp-hero-olive {
+    width: 15rem;
+    left: -3rem;
+  }
+  .rsvp-hero-lavender {
+    height: 11rem;
+    left: 0.5rem;
+    bottom: 2.5rem;
+  }
+}
+.rsvp-hero-wave {
+  position: absolute;
+  z-index: 2;
+  bottom: -1px;
+  left: 0;
+  width: 100%;
+  height: 2.5rem;
+  fill: var(--bg);
+}
+@media (min-width: 768px) {
+  .rsvp-hero-wave {
+    height: 4.5rem;
+  }
 }
 .rsvp-eyebrow {
   font-size: 0.85rem;
   font-weight: 600;
   letter-spacing: 0.42em;
+}
+
+/* RSVP panel, question boxes and pills */
+.rsvp-panel {
+  position: relative;
+  padding: 2.25rem 1.1rem 2rem;
+  border-radius: 2rem;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--pistachio) 40%, transparent);
+}
+@media (min-width: 640px) {
+  .rsvp-panel {
+    padding: 3rem 3rem 2.5rem;
+    border-radius: 2.5rem;
+  }
+}
+.rsvp-field {
+  background: var(--paper);
+  border: 1px solid color-mix(in srgb, var(--caramel) 30%, transparent);
+  border-radius: 1rem;
+  padding: 1rem 1.05rem 1.1rem;
+  box-shadow: 0 6px 16px -14px rgb(70 50 20 / 40%);
+}
+.rsvp-field-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  margin-bottom: 0.75rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.rsvp-field .rsvp-num {
+  min-width: 2.75rem;
+  height: 2.75rem;
+}
+.rsvp-field .rsvp-choice:not(.rsvp-num) {
+  background: color-mix(in srgb, var(--bg) 70%, var(--paper));
+}
+.rsvp-pill {
+  min-height: 3rem;
+  padding: 0.7rem 1.6rem;
+  border-radius: 9999px;
+  border: 1px solid var(--primary);
+  background: var(--paper);
+  color: var(--primary-ink);
+  font-weight: 600;
+  font-size: 1.05rem;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+  touch-action: manipulation;
+}
+@media (min-width: 640px) {
+  .rsvp-pill {
+    min-width: 13rem;
+  }
+}
+.rsvp-pill:hover {
+  background: color-mix(in srgb, var(--caramel) 12%, var(--paper));
+}
+.rsvp-pill:active {
+  transform: scale(0.98);
+}
+.rsvp-pill[aria-checked="true"] {
+  background: var(--olive-fruit);
+  border-color: var(--olive-fruit);
+  color: #fffdf5;
+}
+.rsvp-pill:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.rsvp-title-line {
+  flex: 1 1 0;
+  max-width: 10rem;
+  height: 1px;
+  background: color-mix(in srgb, var(--caramel) 80%, transparent);
+}
+
+/* Event details: a pistachio band in three columns */
+.rsvp-details-band {
+  position: relative;
+  overflow: hidden;
+  padding: 2rem 0.5rem;
+  background: var(--surface);
+}
+@media (min-width: 640px) {
+  .rsvp-details-band {
+    padding: 2.5rem 1rem;
+  }
+}
+.rsvp-detail {
+  padding: 0 0.4rem;
+  text-align: center;
+}
+.rsvp-detail + .rsvp-detail {
+  border-inline-start: 1px solid color-mix(in srgb, var(--caramel) 70%, transparent);
 }
 
 /* Thin caramel separator around a small sprig */
@@ -188,33 +392,9 @@ body {
 /* Countdown */
 .rsvp-count-card {
   background: var(--pistachio-light);
-  border: 1px solid color-mix(in srgb, var(--caramel) 45%, transparent);
   border-radius: 1.4rem;
   padding: 1.05rem 0.25rem 0.9rem;
   text-align: center;
-  box-shadow: 0 16px 32px -26px rgb(70 50 20 / 55%);
-}
-
-/* RSVP band: pale pistachio with gentle arched edges */
-.rsvp-arch {
-  display: block;
-  width: 100%;
-  height: 1.75rem;
-  fill: var(--surface);
-  margin-bottom: -1px;
-}
-.rsvp-arch-bottom {
-  margin-top: -1px;
-  margin-bottom: 0;
-}
-@media (min-width: 640px) {
-  .rsvp-arch {
-    height: 3.25rem;
-  }
-}
-.rsvp-band-body {
-  position: relative;
-  background: var(--surface);
 }
 
 .rsvp-card {
@@ -378,7 +558,7 @@ body {
   color: transparent; /* no alt-text flash while loading */
 }
 
-/* Gallery: swipeable on phones, editorial masonry from tablet up. Proportions are never cropped. */
+/* Gallery: swipeable even tiles on phones, a three-column grid from tablet up */
 .rsvp-gallery {
   display: flex;
   gap: 0.75rem;
@@ -394,24 +574,24 @@ body {
 .rsvp-gallery-item {
   position: relative;
   flex: 0 0 auto;
-  height: min(60svh, 460px, calc(84vw / var(--ar, 1)));
+  width: 80vw;
+  aspect-ratio: 4 / 3;
   scroll-snap-align: center;
-  border-radius: 1.25rem;
+  border-radius: 0.6rem;
   overflow: hidden;
   background: var(--pistachio-light);
-  box-shadow: 0 14px 30px -24px rgb(70 50 20 / 60%);
   cursor: zoom-in;
 }
 .rsvp-gallery-item img {
   transition: transform 0.9s cubic-bezier(0.2, 0.6, 0.2, 1);
 }
 .rsvp-gallery-item:hover img {
-  transform: scale(1.03);
+  transform: scale(1.04);
 }
 .rsvp-gallery-zoom {
   position: absolute;
-  bottom: 0.7rem;
-  inset-inline-end: 0.7rem;
+  bottom: 0.6rem;
+  inset-inline-end: 0.6rem;
   width: 2rem;
   height: 2rem;
   border-radius: 9999px;
@@ -425,18 +605,14 @@ body {
 }
 @media (min-width: 768px) {
   .rsvp-gallery {
-    display: block;
-    columns: 3;
-    column-gap: 1.25rem;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
     overflow: visible;
     padding: 0;
   }
   .rsvp-gallery-item {
-    display: block;
-    width: 100%;
-    height: auto;
-    margin-bottom: 1.25rem;
-    break-inside: avoid;
+    width: auto;
   }
   .rsvp-gallery-zoom {
     opacity: 0;

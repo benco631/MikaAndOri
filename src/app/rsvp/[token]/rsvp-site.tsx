@@ -2,22 +2,24 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
+  Baby,
   Bus,
-  CalendarCheck,
   CalendarDays,
-  CalendarHeart,
   CalendarPlus,
   Check,
   CircleAlert,
   Clock,
   Heart,
-  Hourglass,
-  Mail,
+  Leaf,
   MapPin,
+  Menu,
+  MessageSquareText,
   Navigation,
   PenLine,
   Sparkles,
+  Users,
   UtensilsCrossed,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import type { PublicGuest, PublicView } from "@/lib/rsvp/service";
@@ -57,16 +59,16 @@ function newSubmissionId(): string {
 
 const range = (from: number, to: number) => (to < from ? [] : Array.from({ length: to - from + 1 }, (_, i) => from + i));
 
-const CHOICES: Record<"RSVP" | "SAVE_THE_DATE", { value: Status; title: string; sub: string; icon: LucideIcon }[]> = {
+const CHOICES: Record<"RSVP" | "SAVE_THE_DATE", { value: Status; title: string }[]> = {
   RSVP: [
-    { value: "CONFIRMED", title: "מגיעים", sub: "נשמח לחגוג איתכם", icon: CalendarHeart },
-    { value: "DECLINED", title: "לא מגיעים", sub: "נחגוג איתכם ברוח", icon: Mail },
-    { value: "UNDECIDED", title: "עדיין לא בטוחים", sub: "נעדכן בהמשך", icon: Hourglass },
+    { value: "CONFIRMED", title: "מגיעים בשמחה!" },
+    { value: "DECLINED", title: "לצערנו לא נגיע" },
+    { value: "UNDECIDED", title: "עדיין לא בטוחים" },
   ],
   SAVE_THE_DATE: [
-    { value: "CONFIRMED", title: "נשתדל להגיע", sub: "שמרנו את התאריך", icon: CalendarCheck },
-    { value: "DECLINED", title: "כנראה שלא", sub: "נחגוג איתכם ברוח", icon: Mail },
-    { value: "UNDECIDED", title: "עדיין לא בטוחים", sub: "נעדכן בהמשך", icon: Hourglass },
+    { value: "CONFIRMED", title: "נשתדל להגיע" },
+    { value: "DECLINED", title: "כנראה שלא" },
+    { value: "UNDECIDED", title: "עדיין לא בטוחים" },
   ],
 };
 
@@ -113,6 +115,12 @@ const ICONS = {
   edit: PenLine,
   food: UtensilsCrossed,
   bus: Bus,
+  users: Users,
+  baby: Baby,
+  note: MessageSquareText,
+  leaf: Leaf,
+  menu: Menu,
+  close: X,
 } satisfies Record<string, LucideIcon>;
 
 /** Outline icons (lucide), thin 1.5 stroke, colored by the surrounding text color. */
@@ -169,10 +177,10 @@ function Countdown({ startsAt }: { startsAt: string }) {
     { key: "seconds", label: "שניות", value: p?.seconds },
   ];
   return (
-    <div className="mx-auto grid max-w-xl grid-cols-4 gap-2 sm:gap-4" role="timer" aria-label="ספירה לאחור לחתונה" data-testid="countdown" data-target={startsAt}>
+    <div dir="ltr" className="mx-auto grid max-w-xl grid-cols-4 gap-2 sm:gap-4" role="timer" aria-label="ספירה לאחור לחתונה" data-testid="countdown" data-target={startsAt}>
       {parts.map((x) => (
         <div key={x.key} className="rsvp-count-card">
-          <div className="font-display text-[2rem] leading-none tabular-nums text-[var(--primary)] sm:text-[2.75rem]" style={{ direction: "ltr" }} data-testid={`countdown-${x.key}`}>
+          <div className="font-display text-[2rem] font-semibold leading-none tabular-nums text-[var(--primary-ink)] sm:text-[2.75rem]" style={{ direction: "ltr" }} data-testid={`countdown-${x.key}`}>
             {x.value === undefined ? "–" : String(x.value).padStart(2, "0")}
           </div>
           <div className="mt-2 text-[0.8rem] tracking-[0.12em] text-[var(--ink-soft)] sm:text-sm">{x.label}</div>
@@ -183,10 +191,11 @@ function Countdown({ startsAt }: { startsAt: string }) {
 }
 
 /** Predefined numeric options as large tap targets (radio group). */
-function NumberChoice({ id, label, hint, options, value, onChange, error }: { id: string; label: string; hint?: string; options: number[]; value: number | null; onChange: (v: number) => void; error?: string }) {
+function NumberChoice({ id, label, hint, icon, options, value, onChange, error, className = "" }: { id: string; label: string; hint?: string; icon?: keyof typeof ICONS; options: number[]; value: number | null; onChange: (v: number) => void; error?: string; className?: string }) {
   return (
-    <fieldset className="mt-6">
-      <legend className="font-semibold" id={`${id}-label`}>
+    <fieldset className={className}>
+      <legend className="rsvp-field-label" id={`${id}-label`}>
+        {icon && <Icon name={icon} size={20} className="text-[var(--olive-stem)]" />}
         {label}
         {hint && <span className="ms-2 text-sm font-normal text-[var(--ink-soft)]">{hint}</span>}
       </legend>
@@ -222,59 +231,76 @@ function FieldError({ id, text }: { id: string; text: string }) {
 // ── Page ──
 
 const NAV_LINKS = [
-  { href: "#rsvp", label: "אישור הגעה", id: "rsvp" },
-  { href: "#gallery", label: "רגעים שלנו", id: "gallery" },
-  { href: "#details", label: "פרטי האירוע", id: "details" },
+  { href: "#rsvp", label: "אישורי הגעה", id: "rsvp" },
+  { href: "#details", label: "פרטים חשובים", id: "details" },
+  { href: "#gallery", label: "גלריה", id: "gallery" },
 ];
 
-/** Sticky navigation: transparent over the hero photo, cream once the page scrolls past it. */
-function TopNav({ overPhoto, hasGallery, monogram }: { overPhoto: boolean; hasGallery: boolean; monogram: string }) {
-  const [solid, setSolid] = useState(!overPhoto);
+/** Sticky cream navigation: section links with thin separators, and a menu with the practical links. */
+function TopNav({ links, extra }: { links: typeof NAV_LINKS; extra: { href: string; label: string; external?: boolean }[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!overPhoto) return;
-    let frame = 0;
-    const update = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const hero = document.querySelector<HTMLElement>("[data-section='hero']");
-        setSolid(!hero || hero.getBoundingClientRect().bottom < 72);
-      });
-    };
-    update();
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const onClick = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("click", onClick);
     return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("click", onClick);
     };
-  }, [overPhoto]);
+  }, [open]);
   return (
-    <nav className={`rsvp-topnav ${solid ? "is-solid" : ""}`} aria-label="ניווט באתר" data-section="topnav" data-testid="topnav">
-      <a href="#top" className="font-display text-xl leading-none tracking-wide" aria-label="לראש העמוד">
-        {monogram}
-      </a>
-      <ul className="flex items-center gap-4 text-[0.92rem] sm:gap-8 sm:text-base">
-        {NAV_LINKS.filter((l) => hasGallery || l.id !== "gallery").map((l) => (
-          <li key={l.id}>
+    <nav ref={ref} className="rsvp-topnav is-solid" aria-label="ניווט באתר" data-section="topnav" data-testid="topnav">
+      <ul className="flex items-center text-[0.95rem] sm:text-base">
+        {links.map((l, i) => (
+          <li key={l.id} className="flex items-center">
+            {i > 0 && <span className="rsvp-nav-sep" aria-hidden />}
             <a href={l.href} className="rsvp-navlink" data-testid={`navlink-${l.id}`}>
               {l.label}
             </a>
           </li>
         ))}
       </ul>
+      <button type="button" className="rsvp-menu-btn" aria-expanded={open} aria-controls="site-menu" aria-label={open ? "סגירת התפריט" : "תפריט"} onClick={() => setOpen((o) => !o)} data-testid="menu-button">
+        <Icon name={open ? "close" : "menu"} size={26} />
+      </button>
+      {open && (
+        <ul id="site-menu" className="rsvp-menu" data-testid="site-menu">
+          {[...links, ...extra].map((l) => (
+            <li key={l.href}>
+              <a href={l.href} onClick={() => setOpen(false)} {...("external" in l && l.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+                {l.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
     </nav>
   );
 }
 
-function SectionTitle({ id, title, sub }: { id: string; title: string; sub?: string }) {
+/** "—— רגעים שלנו ♡ ——" */
+function LinedTitle({ id, title }: { id: string; title: string }) {
   return (
-    <div className="text-center">
-      <h2 id={id} className="font-display text-[2.1rem] leading-tight text-[var(--primary)] sm:text-[2.6rem]">
+    <div className="flex items-center justify-center gap-4 px-5 sm:gap-6">
+      <span className="rsvp-title-line" aria-hidden />
+      <h2 id={id} className="flex items-center gap-3 whitespace-nowrap font-display text-[2rem] font-semibold text-[var(--primary)] sm:text-[2.6rem]">
         {title}
+        <Icon name="heart" size={26} className="text-[var(--caramel)]" />
       </h2>
-      <LeafDivider className="mt-3" />
-      {sub && <p className="mx-auto mt-3 max-w-md text-[var(--ink-soft)]">{sub}</p>}
+      <span className="rsvp-title-line" aria-hidden />
+    </div>
+  );
+}
+
+function LavenderBunch({ className = "" }: { className?: string }) {
+  return (
+    <div className={`pointer-events-none flex items-end ${className}`} aria-hidden>
+      <LavenderSprig className="h-full w-auto -rotate-12" />
+      <LavenderSprig flip className="-ms-3 h-[85%] w-auto rotate-6" />
+      <LavenderSprig className="-ms-3 h-[70%] w-auto rotate-[18deg]" />
     </div>
   );
 }
@@ -290,19 +316,40 @@ export function RsvpSite({ view, token, mode }: { view: PublicView; token: strin
   const hero = w.heroPhoto;
   const coverUrl = !hero && w.coverImageUrl ? w.coverImageUrl : "";
   const overPhoto = !!(hero || coverUrl);
-  const hasNav = !!(w.nav.waze || w.nav.google);
   const hasCalendar = !!(w.hasCalendar || w.googleCalendar);
-  const monogram = w.brideName && w.groomName ? `${w.brideName[0]}·${w.groomName[0]}` : w.couple;
+  const subtitle = w.headline || (view.phase === "SAVE_THE_DATE" ? "שמרו את התאריך" : "החתונה שלנו");
+  const links = NAV_LINKS.filter((l) => w.gallery.length > 0 || l.id !== "gallery");
+  const extra = [
+    ...(w.nav.waze ? [{ href: w.nav.waze, label: "ניווט ב-Waze", external: true }] : []),
+    ...(w.nav.google ? [{ href: w.nav.google, label: "Google Maps", external: true }] : []),
+    ...(w.hasCalendar ? [{ href: `/rsvp/${token}/calendar`, label: "הוספה ליומן" }] : []),
+  ];
   const names =
     w.brideName && w.groomName ? (
       <>
-        <span>{w.brideName}</span>
-        <span className="rsvp-amp mx-3 sm:mx-5">&amp;</span>
-        <span>{w.groomName}</span>
+        {w.brideName}
+        <span className="rsvp-amp mx-3 sm:mx-4">&amp;</span>
+        {w.groomName}
       </>
     ) : (
       w.couple
     );
+  const heading = (light: boolean) => (
+    <>
+      <OliveBranch className={`rsvp-fade mx-auto w-24 sm:w-32 ${light ? "rsvp-sprig-light" : ""}`} />
+      <h1 className="rsvp-fade rsvp-delay-1 rsvp-hero-names mt-1 whitespace-nowrap font-display text-[2.7rem] font-semibold leading-[1.15] min-[400px]:text-[3rem] sm:text-[4.4rem]" data-testid="couple">
+        {names}
+      </h1>
+      <p className="rsvp-fade rsvp-delay-1 mt-1 font-display text-[1.6rem] sm:text-[2.1rem]">{subtitle}</p>
+      {w.dateShort && (
+        <p className="rsvp-fade rsvp-delay-2 rsvp-hero-date mt-3 font-display text-xl tracking-[0.12em] sm:text-2xl" data-testid="hero-date">
+          <span aria-hidden className="rsvp-hero-line" />
+          <span style={{ direction: "ltr", unicodeBidi: "isolate" }}>{w.dateShort}</span>
+          <span aria-hidden className="rsvp-hero-line" />
+        </p>
+      )}
+    </>
+  );
 
   return (
     <main id="top" className="rsvp-shell min-h-screen overflow-x-clip" style={vars}>
@@ -313,9 +360,9 @@ export function RsvpSite({ view, token, mode }: { view: PublicView; token: strin
       )}
 
       {/* 1. Sticky navigation */}
-      <TopNav overPhoto={overPhoto} hasGallery={w.gallery.length > 0} monogram={monogram} />
+      <TopNav links={links} extra={extra} />
 
-      {/* 2. Hero: the couple's photograph with names and date */}
+      {/* 2. Hero photograph with the names and date */}
       {overPhoto ? (
         <header className="rsvp-hero" data-section="hero" data-testid="section-hero">
           {hero ? (
@@ -333,34 +380,16 @@ export function RsvpSite({ view, token, mode }: { view: PublicView; token: strin
             <img src={coverUrl} alt="" className="rsvp-hero-img absolute inset-0 h-full w-full object-cover" data-testid="hero-photo" />
           )}
           <div className="rsvp-hero-scrim" aria-hidden />
-          <div className="relative z-10 flex flex-col items-center px-5 pt-20 text-center text-white sm:pt-32">
-            <p className="rsvp-fade rsvp-eyebrow text-[#fbf3e3]">{w.headline || (view.phase === "SAVE_THE_DATE" ? "שמרו את התאריך" : "מתחתנים")}</p>
-            <h1 className="rsvp-fade rsvp-delay-1 rsvp-hero-names mt-3 whitespace-nowrap font-display text-[2.9rem] font-medium leading-[1.1] min-[400px]:text-[3.2rem] sm:mt-4 sm:text-[5.6rem]" data-testid="couple">
-              {names}
-            </h1>
-            {w.dateShort && (
-              <p className="rsvp-fade rsvp-delay-2 rsvp-hero-date mt-3 font-display text-xl tracking-[0.18em] sm:mt-5 sm:text-2xl" data-testid="hero-date">
-                <span aria-hidden className="rsvp-hero-line" />
-                <span style={{ direction: "ltr", unicodeBidi: "isolate" }}>{w.dateShort}</span>
-                <span aria-hidden className="rsvp-hero-line" />
-              </p>
-            )}
-            {w.venueName && <p className="rsvp-fade rsvp-delay-3 mt-2 text-base tracking-wide text-[#fbf3e3] sm:text-lg">{w.venueName}</p>}
-          </div>
+          <OliveBranch className="rsvp-hero-olive" />
+          <LavenderBunch className="rsvp-hero-lavender" />
+          <div className="rsvp-hero-text text-white">{heading(true)}</div>
+          <svg className="rsvp-hero-wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden focusable="false">
+            <path d="M0 52 C 260 18 520 4 760 26 C 1000 48 1220 58 1440 30 L1440 80 L0 80 Z" />
+          </svg>
         </header>
       ) : (
-        <header className="relative px-6 pb-16 pt-20 text-center sm:pt-28" data-section="hero" data-testid="section-hero">
-          <OliveBranch className="pointer-events-none absolute -top-2 right-0 w-48 opacity-70 sm:w-72" />
-          <OliveBranch flip className="pointer-events-none absolute -top-2 left-0 w-48 opacity-70 sm:w-72" />
-          <p className="rsvp-fade rsvp-eyebrow text-[var(--accent)]">{w.headline || (view.phase === "SAVE_THE_DATE" ? "שמרו את התאריך" : "מתחתנים")}</p>
-          <h1 className="rsvp-fade rsvp-delay-1 mt-4 font-display text-[3.4rem] font-medium leading-[1.05] text-[var(--primary)] sm:text-[5.6rem]" data-testid="couple">
-            {names}
-          </h1>
-          {w.dateShort && (
-            <p className="rsvp-fade rsvp-delay-2 mt-5 font-display text-xl tracking-[0.18em] text-[var(--primary)] sm:text-2xl" data-testid="hero-date">
-              <span style={{ direction: "ltr", unicodeBidi: "isolate" }}>{w.dateShort}</span>
-            </p>
-          )}
+        <header className="relative px-6 pb-10 pt-14 text-center text-[var(--primary)] sm:pt-20" data-section="hero" data-testid="section-hero">
+          {heading(false)}
           {w.invitationImageUrl && (
             <figure className="rsvp-fade rsvp-delay-3 rsvp-card mx-auto mt-9 w-full max-w-md overflow-hidden p-3" data-testid="invitation-image">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -370,81 +399,90 @@ export function RsvpSite({ view, token, mode }: { view: PublicView; token: strin
         </header>
       )}
 
-      {/* 3. Countdown and the personal greeting */}
-      <section className={`relative z-10 px-4 ${overPhoto ? "-mt-14 sm:-mt-16" : ""}`} data-section="countdown" data-testid="section-countdown" aria-label="ספירה לאחור">
-        {w.showCountdown && w.startsAt && <Countdown startsAt={w.startsAt} />}
-        <div className="mx-auto mt-12 max-w-xl text-center">
-          <LavenderSprig className="mx-auto h-16 w-6" />
-          <p className="mt-3 font-display text-[1.75rem] leading-snug text-[var(--primary)] sm:text-[2rem]" data-testid="greeting">
-            {w.greeting}
-          </p>
-          {w.intro && <p className="mx-auto mt-4 max-w-lg whitespace-pre-line text-lg leading-relaxed text-[var(--ink-soft)]">{w.intro}</p>}
-        </div>
+      {/* 3. Countdown */}
+      <section className="relative px-4 pt-4" data-section="countdown" data-testid="section-countdown" aria-labelledby="countdown-title">
+        <OliveBranch flip className="pointer-events-none absolute -left-6 top-10 w-32 rotate-[-28deg] opacity-90 sm:left-[4%] sm:w-48" />
+        {w.showCountdown && w.startsAt && (
+          <>
+            <h2 id="countdown-title" className="text-center font-display text-[1.6rem] font-semibold text-[var(--primary)] sm:text-[2rem]">
+              עד החתונה נשארו:
+            </h2>
+            <div className="mt-4">
+              <Countdown startsAt={w.startsAt} />
+            </div>
+          </>
+        )}
       </section>
 
-      {/* 4. RSVP questionnaire, on a soft pistachio band */}
-      <section id="rsvp" className="rsvp-band mt-14" data-section="rsvp" data-testid="section-rsvp" aria-labelledby="rsvp-title">
-        <svg className="rsvp-arch" viewBox="0 0 1440 56" preserveAspectRatio="none" aria-hidden focusable="false">
-          <path d="M0 56 C 380 0 1060 0 1440 56 Z" />
-        </svg>
-        <div className="rsvp-band-body">
-          <OliveBranch className="pointer-events-none absolute -top-4 right-2 w-40 opacity-80 sm:right-10 sm:w-60" />
-          <LavenderSprig flip className="pointer-events-none absolute bottom-6 left-3 hidden h-28 w-9 opacity-80 sm:block" />
-          <div className="relative mx-auto max-w-2xl px-5 py-6 sm:px-8">
-            <RsvpForm view={view} token={token} mode={mode} />
+      {/* 4. RSVP questionnaire in a soft pistachio panel */}
+      <section id="rsvp" className="relative mx-auto mt-10 max-w-3xl px-3 sm:px-6" data-section="rsvp" data-testid="section-rsvp" aria-labelledby="rsvp-title">
+        <div className="rsvp-panel">
+          <LavenderBunch className="absolute -right-3 top-6 h-32 sm:-right-10 sm:h-44" />
+          <OliveBranch flip className="pointer-events-none absolute -right-8 top-36 w-28 rotate-[62deg] sm:-right-14 sm:top-48 sm:w-36" />
+          <div className="relative">
+            <p className="text-center text-[1.05rem] text-[var(--primary-ink)]" data-testid="greeting">
+              {w.greeting}
+            </p>
+            {w.intro && <p className="mx-auto mt-2 max-w-lg whitespace-pre-line text-center leading-relaxed text-[var(--ink-soft)]">{w.intro}</p>}
+            <div className="mt-3">
+              <RsvpForm view={view} token={token} mode={mode} />
+            </div>
           </div>
         </div>
-        <svg className="rsvp-arch rsvp-arch-bottom" viewBox="0 0 1440 56" preserveAspectRatio="none" aria-hidden focusable="false">
-          <path d="M0 0 C 380 56 1060 56 1440 0 Z" />
-        </svg>
       </section>
 
       {/* 5. Gallery */}
       {w.gallery.length > 0 && (
-        <section id="gallery" className="mx-auto mt-16 max-w-6xl px-0 md:px-6" data-section="gallery" data-testid="section-gallery" aria-labelledby="gallery-title">
-          <div className="px-5">
-            <SectionTitle id="gallery-title" title="רגעים שלנו" sub="כמה מהרגעים שהביאו אותנו עד לכאן" />
-          </div>
-          <Reveal className="mt-9">
+        <section id="gallery" className="mx-auto mt-16 max-w-5xl md:px-6" data-section="gallery" data-testid="section-gallery" aria-labelledby="gallery-title">
+          <LinedTitle id="gallery-title" title="רגעים שלנו" />
+          <Reveal className="mt-8">
             <Gallery photos={w.gallery} />
           </Reveal>
-          <p className="mt-3 flex items-center justify-center gap-1.5 text-sm text-[var(--ink-soft)] md:hidden">החליקו לתמונות נוספות · הקישו להגדלה</p>
+          <p className="mt-3 text-center text-sm text-[var(--ink-soft)] md:hidden">החליקו לתמונות נוספות · הקישו להגדלה</p>
         </section>
       )}
 
-      {/* 6. Wedding details */}
-      <section id="details" className="mx-auto mt-20 max-w-2xl px-5" data-section="details" data-testid="section-details" aria-labelledby="details-title">
-        <SectionTitle id="details-title" title="פרטי האירוע" />
-        <Reveal>
-          <dl className="rsvp-card relative mt-8 space-y-6 overflow-hidden p-7 text-lg sm:p-9">
-            <OliveBranch flip className="pointer-events-none absolute -bottom-3 -left-6 w-36 opacity-40" />
-            {w.dateText && (
-              <DetailRow icon="calendar" term="תאריך">
-                <span data-testid="wedding-date">{w.dateText}</span>
-              </DetailRow>
-            )}
-            {w.time && (
-              <DetailRow icon="clock" term="שעה">
-                <span data-testid="wedding-time">
-                  קבלת פנים בשעה <span style={{ direction: "ltr", unicodeBidi: "isolate" }}>{w.time}</span>
+      {/* 6. Event details band */}
+      <section id="details" className="mt-16" data-section="details" data-testid="section-details" aria-labelledby="details-title">
+        <h2 id="details-title" className="sr-only">
+          פרטים חשובים
+        </h2>
+        <div className="rsvp-details-band">
+          <OliveBranch className="pointer-events-none absolute -right-6 top-1/2 w-28 -translate-y-1/2 rotate-[70deg] opacity-90 sm:right-2 sm:w-40" />
+          <OliveBranch flip className="pointer-events-none absolute -left-6 top-1/2 w-28 -translate-y-1/2 rotate-[-70deg] opacity-90 sm:left-2 sm:w-40" />
+          <dl className="relative mx-auto grid max-w-3xl grid-cols-3">
+            <DetailItem icon="clock" term="שעת קבלת פנים">
+              {w.time ? (
+                <span data-testid="wedding-time" style={{ direction: "ltr", unicodeBidi: "isolate" }}>
+                  {w.time}
                 </span>
-              </DetailRow>
-            )}
-            {(w.venueName || w.venueAddress) && (
-              <DetailRow icon="pin" term="מקום">
-                {w.venueName && (
-                  <span className="block font-semibold" data-testid="venue-name">
-                    {w.venueName}
-                  </span>
-                )}
-                {w.venueAddress && <span className="block text-[var(--ink-soft)]">{w.venueAddress}</span>}
-              </DetailRow>
-            )}
+              ) : (
+                <span className="text-[var(--ink-soft)]">יעודכן בקרוב</span>
+              )}
+            </DetailItem>
+            <DetailItem icon="calendar" term="תאריך">
+              <span data-testid="wedding-date">
+                <span className="block" style={{ direction: "ltr", unicodeBidi: "isolate" }}>
+                  {w.dateShort}
+                </span>
+                {w.dateText && <span className="block text-sm text-[var(--ink-soft)]">{w.dateText.split(",")[0]}</span>}
+              </span>
+            </DetailItem>
+            <DetailItem icon="pin" term="מקום">
+              {w.venueName ? (
+                <span className="block" data-testid="venue-name">
+                  {w.venueName}
+                </span>
+              ) : (
+                <span className="text-[var(--ink-soft)]">יעודכן בקרוב</span>
+              )}
+              {w.venueAddress && <span className="block text-sm text-[var(--ink-soft)]">{w.venueAddress}</span>}
+            </DetailItem>
           </dl>
-        </Reveal>
+        </div>
         {overPhoto && w.invitationImageUrl && (
           <Reveal>
-            <figure className="rsvp-card mx-auto mt-8 w-full max-w-md overflow-hidden p-3" data-testid="invitation-image">
+            <figure className="rsvp-card mx-auto mt-10 w-full max-w-md overflow-hidden p-3" data-testid="invitation-image">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={w.invitationImageUrl} alt={`ההזמנה לחתונה של ${w.couple}`} className="w-full rounded-[1.25rem]" loading="lazy" decoding="async" />
             </figure>
@@ -453,8 +491,8 @@ export function RsvpSite({ view, token, mode }: { view: PublicView; token: strin
       </section>
 
       {/* 7. Navigation and calendar */}
-      {(hasNav || hasCalendar) && (
-        <section className="mx-auto mt-8 grid max-w-2xl gap-3 px-5 sm:grid-cols-2" data-section="actions" data-testid="section-actions" aria-label="ניווט והוספה ליומן">
+      {(w.nav.waze || w.nav.google || hasCalendar) && (
+        <section className="mx-auto mt-10 grid max-w-2xl gap-3 px-5 sm:grid-cols-2" data-section="actions" data-testid="section-actions" aria-label="ניווט והוספה ליומן">
           {w.nav.waze && (
             <a className="rsvp-btn rsvp-btn-outline" href={w.nav.waze} target="_blank" rel="noopener noreferrer" data-testid="nav-waze">
               <Icon name="nav" /> ניווט ב-Waze
@@ -479,9 +517,9 @@ export function RsvpSite({ view, token, mode }: { view: PublicView; token: strin
       )}
 
       {/* 8. Footer */}
-      <footer className="relative mt-20 overflow-hidden px-6 pb-14 pt-12 text-center" data-section="footer" data-testid="footer">
-        <OliveBranch className="mx-auto w-44 opacity-90" />
-        <p className="mt-4 font-display text-3xl text-[var(--primary)]">{w.couple}</p>
+      <footer className="relative mt-16 px-6 pb-14 pt-8 text-center" data-section="footer" data-testid="footer">
+        <LeafDivider />
+        <p className="mt-4 font-display text-3xl font-semibold text-[var(--primary)]">{w.couple}</p>
         {w.dateShort && (
           <p className="mt-2 tracking-[0.2em] text-[var(--ink-soft)]" style={{ direction: "ltr" }}>
             {w.dateShort}
@@ -493,14 +531,12 @@ export function RsvpSite({ view, token, mode }: { view: PublicView; token: strin
   );
 }
 
-function DetailRow({ icon, term, children }: { icon: "calendar" | "clock" | "pin"; term: string; children: ReactNode }) {
+function DetailItem({ icon, term, children }: { icon: "calendar" | "clock" | "pin"; term: string; children: ReactNode }) {
   return (
-    <div className="flex items-start gap-4">
-      <dt className="rsvp-detail-icon">
-        <Icon name={icon} size={20} />
-        <span className="sr-only">{term}</span>
-      </dt>
-      <dd className="pt-1.5">{children}</dd>
+    <div className="rsvp-detail">
+      <Icon name={icon} size={30} className="mx-auto text-[var(--primary)]" />
+      <dt className="mt-2 font-display text-[1.15rem] font-semibold text-[var(--primary-ink)] sm:text-[1.35rem]">{term}</dt>
+      <dd className="mt-1 text-[1.02rem] sm:text-lg">{children}</dd>
     </div>
   );
 }
@@ -684,10 +720,9 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
   if (view.closed && !(answered && !editing && !justSaved)) {
     return (
       <div className="text-center" data-testid="closed-message">
-        <h2 id="rsvp-title" className="font-display text-3xl text-[var(--primary)]">
-          {std ? "שמרו את התאריך" : "אישור הגעה"}
+        <h2 id="rsvp-title" className="font-display text-[2.3rem] font-semibold text-[var(--primary)]">
+          {std ? "שמרו את התאריך" : "אישורי הגעה"}
         </h2>
-        <LeafDivider className="mt-3" />
         {answered && <AnswerSummary guest={guest} std={std} />}
         <p className="mt-6 text-lg text-[var(--ink-soft)]">{closedText}</p>
       </div>
@@ -710,10 +745,10 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
             : "נשמח לעדכון כשתדעו.";
     return (
       <div className="text-center" data-testid="confirmation">
-        <div className="rsvp-fade mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-[var(--accent)] rsvp-gold">
+        <div className="rsvp-fade mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-[var(--caramel)] bg-[var(--paper)] text-[var(--primary)]">
           <Icon name={status === "DECLINED" ? "heart" : "check"} size={26} />
         </div>
-        <h2 id="rsvp-title" className="rsvp-fade rsvp-delay-1 mt-5 font-display text-3xl text-[var(--primary)]" data-testid="confirmation-title">
+        <h2 id="rsvp-title" className="rsvp-fade rsvp-delay-1 mt-5 font-display text-[2rem] font-semibold text-[var(--primary)]" data-testid="confirmation-title">
           {title}
         </h2>
         <AnswerSummary guest={guest} std={std} />
@@ -747,15 +782,16 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
   const childOptions = range(0, Math.max(0, limit - (f.adults ?? 1)));
   return (
     <form onSubmit={submit} noValidate data-testid="rsvp-form">
-      <h2 id="rsvp-title" className="text-center font-display text-3xl text-[var(--primary)]">
-        {std ? "תוכלו להגיע?" : "אישור הגעה"}
+      <h2 id="rsvp-title" className="text-center font-display text-[2.3rem] font-semibold leading-tight text-[var(--primary)] sm:text-[2.9rem]">
+        {std ? "תוכלו להגיע?" : "אישורי הגעה"}
       </h2>
-      <LeafDivider className="mt-3" />
-      <p className="mt-5 text-center text-[var(--ink-soft)]">
-        {std ? "זו עדיין לא ההזמנה הרשמית – רק נשמח לדעת אם לשמור לכם מקום." : w.deadlineText ? `נשמח לתשובתכם עד ${w.deadlineText}` : "נשמח לדעת אם תגיעו"}
+      <p className="mt-2 flex items-center justify-center gap-2 text-center text-[1.05rem] font-semibold text-[var(--primary-ink)]">
+        {std ? "זו עדיין לא ההזמנה הרשמית – רק נשמח לדעת אם לשמור לכם מקום" : "נשמח לדעת אם תגיעו לחגוג איתנו"}
+        {!std && <Icon name="heart" size={18} />}
       </p>
+      {!std && w.deadlineText && <p className="mt-1 text-center text-sm text-[var(--ink-soft)]">נשמח לתשובתכם עד {w.deadlineText}</p>}
 
-      <div role="radiogroup" aria-label="האם תגיעו?" className="mt-7 grid gap-3 sm:grid-cols-3">
+      <div role="radiogroup" aria-label="האם תגיעו?" className="mt-7 flex flex-wrap justify-center gap-3">
         {choices.map((c) => (
           <button
             key={c.value}
@@ -763,21 +799,20 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
             role="radio"
             aria-checked={f.status === c.value}
             onClick={() => set({ status: c.value, ...(c.value === "CONFIRMED" && f.adults === null ? { adults: 1 } : {}) })}
-            className="rsvp-choice px-4 py-4 text-center"
+            className="rsvp-pill"
             data-testid={`choice-${c.value}`}
           >
-            <c.icon size={26} strokeWidth={1.5} absoluteStrokeWidth className="rsvp-choice-icon mx-auto" aria-hidden focusable={false} />
-            <div className="mt-1 font-semibold">{c.title}</div>
-            <div className="text-sm text-[var(--ink-soft)]">{c.sub}</div>
+            {c.title}
           </button>
         ))}
       </div>
 
       {attending && (
-        <div className="rsvp-fade" data-testid="attending-questions">
-          <div data-field="adults">
+        <div className="rsvp-fade mt-6 grid items-start gap-3 sm:grid-cols-2" data-testid="attending-questions">
+          <div className="rsvp-field" data-field="adults">
             <NumberChoice
               id="adults"
+              icon="users"
               label="כמה מבוגרים?"
               hint={std ? "הערכה בלבד" : "כולל אותך"}
               options={range(1, limit)}
@@ -787,24 +822,32 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
             />
           </div>
           {w.childrenInvited && limit > 1 && (
-            <NumberChoice id="children" label="כמה ילדים?" options={childOptions} value={f.adults === null ? null : f.children} onChange={chooseChildren} />
+            <div className="rsvp-field">
+              <NumberChoice id="children" icon="baby" label="כמה ילדים?" options={childOptions} value={f.adults === null ? null : f.children} onChange={chooseChildren} />
+            </div>
           )}
-          <div className="mt-5 flex items-center justify-between rounded-2xl bg-[color-mix(in_srgb,var(--accent)_12%,white)] px-5 py-3">
-            <span>סה״כ מגיעים</span>
-            <span className="font-display text-2xl text-[var(--primary)]" aria-live="polite" data-testid="total">
-              {total}
+          <div className="rsvp-field flex flex-wrap items-center justify-between gap-x-4 gap-y-1 sm:col-span-2">
+            <span className="font-semibold">
+              סה״כ מגיעים:{" "}
+              <span className="font-display text-2xl text-[var(--primary)]" aria-live="polite" data-testid="total">
+                {total}
+              </span>
+            </span>
+            <span className="text-sm text-[var(--ink-soft)]" data-testid="limit-note">
+              ההזמנה היא עבור עד {limit} {limit === 1 ? "אורח" : "אורחים"}
+              {!w.childrenInvited && " · האירוע מיועד למבוגרים בלבד"}
             </span>
           </div>
-          <p className="mt-2 text-center text-sm text-[var(--ink-soft)]" data-testid="limit-note">
-            ההזמנה היא עבור עד {limit} {limit === 1 ? "אורח" : "אורחים"}
-            {!w.childrenInvited && " · האירוע מיועד למבוגרים בלבד"}
-          </p>
 
           {!std && w.askDietary && (
-            <fieldset className="mt-8" data-field="diet" data-testid="diet-question">
-              <legend className="font-semibold">
-                {QUESTION_TEXT.diet}
-                <span className="mt-0.5 block text-sm font-normal text-[var(--ink-soft)]">{w.dietaryRequired ? "אפשר לבחור כמה" : "לא חובה · אפשר לבחור כמה"}</span>
+            <div className="rsvp-field">
+            <fieldset data-field="diet" data-testid="diet-question">
+              <legend className="rsvp-field-label">
+                <Icon name="food" size={20} className="text-[var(--olive-stem)]" />
+                <span>
+                  {QUESTION_TEXT.diet}
+                  <span className="block text-sm font-normal text-[var(--ink-soft)]">{w.dietaryRequired ? "אפשר לבחור כמה" : "לא חובה · אפשר לבחור כמה"}</span>
+                </span>
               </legend>
               <div className="mt-3 grid grid-cols-2 gap-2">
                 {DIET_OPTIONS.map((o) => (
@@ -828,12 +871,13 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
 
               {f.diet.includes("vegan") && total > 1 && (
                 <div data-field="veganMeals">
-                  <NumberChoice id="vegan-meals" label={QUESTION_TEXT.veganMeals} options={mealOptions} value={f.veganMeals} onChange={(n) => set({ veganMeals: n })} error={fieldErrors.veganMeals} />
+                  <NumberChoice className="mt-5" id="vegan-meals" label={QUESTION_TEXT.veganMeals} options={mealOptions} value={f.veganMeals} onChange={(n) => set({ veganMeals: n })} error={fieldErrors.veganMeals} />
                 </div>
               )}
               {f.diet.includes("vegetarian") && total > 1 && (
                 <div data-field="vegetarianMeals">
                   <NumberChoice
+                    className="mt-5"
                     id="vegetarian-meals"
                     label={QUESTION_TEXT.vegetarianMeals}
                     options={mealOptions}
@@ -864,13 +908,18 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
                 </label>
               )}
             </fieldset>
+            </div>
           )}
 
           {!std && w.askTransport && (
-            <fieldset className="mt-8" data-field="transport" data-testid="transport-question">
-              <legend className="font-semibold">
-                {QUESTION_TEXT.transport}
-                {!w.transportRequired && <span className="ms-2 text-sm font-normal text-[var(--ink-soft)]">(לא חובה)</span>}
+            <div className="rsvp-field">
+            <fieldset data-field="transport" data-testid="transport-question">
+              <legend className="rsvp-field-label">
+                <Icon name="bus" size={20} className="text-[var(--olive-stem)]" />
+                <span>
+                  {QUESTION_TEXT.transport}
+                  {!w.transportRequired && <span className="ms-2 text-sm font-normal text-[var(--ink-soft)]">(לא חובה)</span>}
+                </span>
               </legend>
               <div role="radiogroup" aria-label={QUESTION_TEXT.transport} className="mt-3 grid grid-cols-2 gap-2">
                 {[
@@ -912,13 +961,17 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
                 </label>
               )}
             </fieldset>
+            </div>
           )}
         </div>
       )}
 
       {f.status && w.askNotes && (
-        <label className="mt-7 block">
-          <span className="mb-1.5 block font-semibold">{f.status === "DECLINED" ? "רוצים להשאיר ברכה? (לא חובה)" : "הערות ובקשות מיוחדות (לא חובה)"}</span>
+        <label className="rsvp-field mt-3 block">
+          <span className="rsvp-field-label mb-2">
+            <Icon name="note" size={20} className="text-[var(--olive-stem)]" />
+            {f.status === "DECLINED" ? "רוצים להשאיר ברכה? (לא חובה)" : "הערות ובקשות מיוחדות (לא חובה)"}
+          </span>
           <textarea className="rsvp-input" rows={3} maxLength={1000} value={f.message} onChange={(e) => set({ message: e.target.value })} data-testid="message" />
         </label>
       )}
@@ -931,8 +984,9 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
       )}
 
       <div className="mt-7 flex flex-col items-center gap-3">
-        <button type="submit" className="rsvp-btn rsvp-btn-primary w-full max-w-xs py-4 text-lg" disabled={!f.status || busy} data-testid="submit">
-          {busy ? "שולחים…" : answered ? "עדכון התשובה" : "שליחה"}
+        <button type="submit" className="rsvp-btn rsvp-btn-primary w-full max-w-sm py-4 text-lg" disabled={!f.status || busy} data-testid="submit">
+          {busy ? "שולחים…" : answered ? "עדכון התשובה" : "שליחת אישור הגעה"}
+          {!busy && <Icon name="leaf" size={20} />}
         </button>
         {answered && (
           <button type="button" className="text-sm text-[var(--ink-soft)] underline" onClick={() => setEditing(false)}>

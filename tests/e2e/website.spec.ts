@@ -113,7 +113,8 @@ test.describe("guest website – desktop", () => {
     await expect(page.getByTestId("couple")).toContainText("מיקה");
     await expect(page.getByTestId("couple")).toContainText("אורי");
     await expect(page).toHaveTitle(/מיקה ואורי/);
-    await expect(page.getByTestId("wedding-date")).toContainText("29.7.2027");
+    await expect(page.getByTestId("wedding-date")).toContainText("29.07.2027");
+    await expect(page.getByTestId("wedding-date")).toContainText("יום חמישי");
     await expect(page.getByTestId("wedding-time")).toHaveCount(0); // not set yet – nothing invented
     await expect(page.getByTestId("venue-name")).toHaveText("גן הפקאן");
     await expect(page.getByTestId("greeting")).toContainText("רותם");
@@ -257,14 +258,22 @@ test.describe("guest website – desktop", () => {
     // Sticky navigation to the gallery
     await page.getByTestId("navlink-gallery").click();
     await expect(page.getByTestId("section-gallery")).toBeInViewport();
-    await expect(page.getByTestId("topnav")).toHaveClass(/is-solid/);
+    await expect(page.getByTestId("topnav")).toBeInViewport(); // sticky
+
+    // Menu button: opens the section links plus navigation/calendar, closes with Escape
+    await page.getByTestId("menu-button").click();
+    await expect(page.getByTestId("menu-button")).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByTestId("site-menu").getByRole("link")).toHaveText(["אישורי הגעה", "פרטים חשובים", "גלריה", "ניווט ב-Waze", "Google Maps", "הוספה ליומן"]);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("site-menu")).toHaveCount(0);
     const items = page.getByTestId("gallery").getByRole("button");
     await expect(items).toHaveCount(2);
-    // Lazy, responsive, original proportions
+    // Lazy, responsive, even 4:3 tiles cropped around the focus point (the lightbox shows the whole photo)
     const img = items.first().locator("img");
     await expect(img).toHaveAttribute("loading", "lazy");
     const ratio = await items.first().evaluate((el) => el.getBoundingClientRect().width / el.getBoundingClientRect().height);
-    expect(ratio).toBeCloseTo(900 / 1300, 1);
+    expect(ratio).toBeCloseTo(4 / 3, 1);
+    await expect(img).toHaveCSS("object-fit", "cover");
 
     // Lightbox: buttons, keyboard (RTL: ArrowLeft = next), Escape, focus returns
     await items.first().click();

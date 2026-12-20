@@ -5,12 +5,12 @@ Each guest receives a personal WhatsApp template message with a unique link to a
 
 * **Personal RSVP website** (`/rsvp/<token>`):
   * mobile first, botanical design: cream, pistachio, caramel and brown, with olive branches and lavender (inline SVG), Frank Ruhl Libre headings;
-  * the couple's photographs: a full-width hero with the names and date, and a "רגעים שלנו" gallery (swipeable carousel on phones, editorial grid on desktop, full-screen lightbox with arrows, keyboard and swipe);
+  * the couple's photographs: a full-width hero with the names and date, and a "רגעים שלנו" gallery (swipeable carousel on phones, a three-column grid of even tiles cropped around each photo's focus point on desktop, full-screen lightbox showing the whole photo with arrows, keyboard and swipe);
   * countdown cards, Waze and Google Maps buttons, add to calendar;
   * multiple-choice answers sized to each invitation (adults, children, live total);
   * food requirements (vegan or vegetarian meal counts, allergies with mandatory details) and transportation (with a mandatory pickup location);
   * a confirmation screen; answers can be edited until the deadline.
-  * Section order: sticky navigation → hero photo → countdown → RSVP (pistachio band) → gallery → event details → Waze/Google Maps/calendar → footer.
+  * Section order: sticky cream navigation (links + menu) → hero photo with a wavy edge → "עד החתונה נשארו" countdown cards → RSVP in a pistachio panel (pill answers, question boxes) → gallery → details band (reception time, date, venue) → Waze/Google Maps/calendar → footer.
   * Icons are thin-outline lucide-react vectors (strokeWidth 1.5); the public site contains no emojis, and emojis typed into Settings texts are stripped before display (`src/lib/rsvp/text.ts`).
   * **Photos** (admin → "תמונות באתר"): upload, replace, reorder, choose the hero photo and its focus point, write alt texts. Web versions are AVIF/WebP in several widths with all metadata (EXIF, GPS) removed; the untouched originals stay private in `data/uploads/photos/originals`. Photos are personal and are never committed to Git.
   * The admin decides which questions appear and which are mandatory. The dashboard, filters and Excel export include meals, allergies and transport.
