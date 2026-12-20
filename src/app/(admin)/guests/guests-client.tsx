@@ -6,7 +6,7 @@ import type { Guest } from "@/generated/prisma/browser";
 import { Alert, Badge, Button, Field, Input, Modal, Select, api } from "@/components/ui";
 import { CAMPAIGN_KIND, CONSENT, INVITE, RSVP, copyText, formatPhone, formatTime, guestLink } from "@/components/labels";
 
-type Filters = { q: string; status: string; invite: string; consent: string; group: string; attention: string };
+type Filters = { q: string; status: string; invite: string; consent: string; group: string; attention: string; need: string };
 type InviteReport = { queued: number; alreadyInvited: number; noConsent: number; optedOut: number; notFound: number; noLink?: number };
 type CampaignReport = { queued: number; alreadySent: number; noConsent: number; optedOut: number; noLink: number };
 
@@ -174,6 +174,14 @@ export function GuestsClient({ initial, cloudMode, baseUrl }: { initial: Filters
             </option>
           ))}
         </Select>
+        <Select value={filters.need} onChange={set("need")} aria-label="דרישות" data-testid="filter-need">
+          <option value="">כל הדרישות</option>
+          <option value="any">יש דרישה כלשהי</option>
+          <option value="vegan">טבעוני</option>
+          <option value="vegetarian">צמחוני</option>
+          <option value="allergy">אלרגיה למזון</option>
+          <option value="transport">צריכים הסעה</option>
+        </Select>
         <Select value={filters.consent} onChange={set("consent")} aria-label="הסכמה">
           <option value="">כל מצבי ההסכמה</option>
           {Object.entries(CONSENT).map(([k, v]) => (
@@ -187,7 +195,7 @@ export function GuestsClient({ initial, cloudMode, baseUrl }: { initial: Filters
           דורשים טיפול
         </label>
         {Object.values(filters).some(Boolean) && (
-          <Button variant="ghost" onClick={() => setFilters({ q: "", status: "", invite: "", consent: "", group: "", attention: "" })}>
+          <Button variant="ghost" onClick={() => setFilters({ q: "", status: "", invite: "", consent: "", group: "", attention: "", need: "" })}>
             ניקוי
           </Button>
         )}
@@ -253,6 +261,7 @@ export function GuestsClient({ initial, cloudMode, baseUrl }: { initial: Filters
                 )}
                 <Badge color={INVITE[g.inviteStatus].color}>{INVITE[g.inviteStatus].label}</Badge>
               </div>
+              <Requirements guest={g} />
               {g.needsAttention && g.attentionReason && <div className="mt-1 text-xs text-amber-800">{g.attentionReason}</div>}
               {g.rsvpLastSubmittedAt && <div className="mt-1 text-xs text-stone-500">עודכן באתר: {formatTime(g.rsvpLastSubmittedAt)}</div>}
             </Link>
@@ -275,7 +284,7 @@ export function GuestsClient({ initial, cloudMode, baseUrl }: { initial: Filters
               <th className="w-10 px-3 py-2">
                 <input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="בחירת הכל" />
               </th>
-              {["שם", "טלפון", "קבוצה", "סטטוס", "מבוגרים", "ילדים", "סה״כ", "הזמנה", "תשובה אחרונה", "תזכורות", "הסכמה", "קישור אישי"].map((h) => (
+              {["שם", "טלפון", "קבוצה", "סטטוס", "מבוגרים", "ילדים", "סה״כ", "הזמנה", "תשובה אחרונה", "דרישות", "תזכורות", "הסכמה", "קישור אישי"].map((h) => (
                 <th key={h} className="whitespace-nowrap px-3 py-2 text-start font-medium">
                   {h}
                 </th>
@@ -327,6 +336,9 @@ export function GuestsClient({ initial, cloudMode, baseUrl }: { initial: Filters
                   )}
                   {g.lastResponseAt && <span className="block text-xs text-stone-400">{formatTime(g.lastResponseAt)}</span>}
                 </td>
+                <td className="px-3 py-2">
+                  <Requirements guest={g} />
+                </td>
                 <td className="ltr-num px-3 py-2 text-start">{g.reminderCount}</td>
                 <td className="px-3 py-2">
                   <Badge color={CONSENT[g.consentStatus].color}>{CONSENT[g.consentStatus].label}</Badge>
@@ -338,7 +350,7 @@ export function GuestsClient({ initial, cloudMode, baseUrl }: { initial: Filters
             ))}
             {!loading && guests.length === 0 && (
               <tr>
-                <td colSpan={13} className="px-3 py-10 text-center text-stone-500">
+                <td colSpan={14} className="px-3 py-10 text-center text-stone-500">
                   לא נמצאו אורחים. <Link className="text-brand-600 underline" href="/import">ייבוא אורחים</Link>
                 </td>
               </tr>
@@ -424,5 +436,25 @@ function AddGuestModal({ open, onClose, onCreated }: { open: boolean; onClose: (
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** Compact catering / transportation badges for a confirmed guest. */
+function Requirements({ guest: g }: { guest: Guest }) {
+  if (g.rsvpStatus !== "CONFIRMED") return null;
+  const items: { key: string; text: string; title?: string; color: "green" | "amber" | "blue" | "red" }[] = [];
+  if (g.dietChoices.includes("vegan")) items.push({ key: "vegan", text: `🌱 טבעוני ×${g.veganMeals ?? 1}`, color: "green" });
+  if (g.dietChoices.includes("vegetarian")) items.push({ key: "veg", text: `🥗 צמחוני ×${g.vegetarianMeals ?? 1}`, color: "green" });
+  if (g.dietChoices.includes("allergy")) items.push({ key: "allergy", text: "⚠️ אלרגיה", title: g.allergyDetails ?? "", color: "red" });
+  if (g.needsTransport) items.push({ key: "bus", text: `🚌 ${g.transportPickup ?? "הסעה"}`, title: "צריכים הסעה", color: "blue" });
+  if (items.length === 0) return <span className="text-stone-400">—</span>;
+  return (
+    <span className="inline-flex flex-wrap gap-1" data-testid="requirements">
+      {items.map((i) => (
+        <span key={i.key} title={i.title}>
+          <Badge color={i.color}>{i.text}</Badge>
+        </span>
+      ))}
+    </span>
   );
 }

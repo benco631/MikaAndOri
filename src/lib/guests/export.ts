@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { DIET_LABEL, type DietChoice } from "../rsvp/questions";
 import Papa from "papaparse";
 import type { Guest } from "@/generated/prisma/client";
 import { formatPhoneDisplay } from "../phone";
@@ -44,7 +45,14 @@ const COLUMNS: { header: string; value: (g: Guest) => string | number }[] = [
   { header: "תשובה אחרונה", value: (g) => g.lastResponseText ?? "" },
   { header: "הסכמה", value: (g) => CONSENT_LABELS[g.consentStatus] },
   { header: "הערות", value: (g) => g.notes ?? "" },
-  { header: "העדפות תזונתיות", value: (g) => g.dietary ?? "" },
+  { header: "דרישות אוכל", value: (g) => g.dietChoices.map((c) => DIET_LABEL[c as DietChoice] ?? c).join(", ") },
+  { header: "מנות טבעוניות", value: (g) => (g.dietChoices.includes("vegan") ? (g.veganMeals ?? "") : "") },
+  { header: "מנות צמחוניות", value: (g) => (g.dietChoices.includes("vegetarian") ? (g.vegetarianMeals ?? "") : "") },
+  { header: "אלרגיה למזון", value: (g) => (g.dietChoices.includes("allergy") ? "כן" : "") },
+  { header: "פירוט אלרגיה", value: (g) => (g.dietChoices.includes("allergy") ? (g.allergyDetails ?? "") : "") },
+  { header: "צריכים הסעה", value: (g) => (g.needsTransport === true ? "כן" : g.needsTransport === false ? "לא" : "") },
+  { header: "נקודת איסוף", value: (g) => (g.needsTransport ? (g.transportPickup ?? "") : "") },
+  { header: "הערת תזונה (ישנה)", value: (g) => g.dietary ?? "" },
   { header: "הערות האורח/ת", value: (g) => g.guestMessage ?? "" },
   { header: "עדכון אחרון באתר", value: (g) => (g.rsvpLastSubmittedAt ? formatDateTime(g.rsvpLastSubmittedAt) : "") },
   { header: "שמרו את התאריך", value: (g) => STD_LABELS[g.stdStatus] },

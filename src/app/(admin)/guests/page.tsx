@@ -12,6 +12,7 @@ export default async function GuestsPage({ searchParams }: { searchParams: Promi
     consent: sp.consent ?? "",
     group: sp.group ?? "",
     attention: sp.attention ?? "",
+    need: sp.need ?? "",
   };
   return <GuestsClient initial={initial} cloudMode={env().WHATSAPP_MODE === "cloud"} baseUrl={env().APP_BASE_URL} />;
 }

@@ -34,6 +34,12 @@ function previewGuest(): Guest {
     stdChildren: null,
     dietary: null,
     guestMessage: null,
+    dietChoices: [],
+    veganMeals: null,
+    vegetarianMeals: null,
+    allergyDetails: null,
+    needsTransport: null,
+    transportPickup: null,
     rsvpLastSubmittedAt: null,
     stdRespondedAt: null,
   } as unknown as Guest;

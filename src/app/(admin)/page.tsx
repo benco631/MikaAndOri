@@ -112,6 +112,63 @@ export default async function Dashboard() {
         </section>
       </div>
 
+      <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
+        <section className="rounded-2xl border border-stone-200 bg-white shadow-sm" data-testid="catering-stats">
+          <h2 className="border-b border-stone-100 px-5 py-3 font-semibold">
+            אוכל <span className="text-xs font-normal text-stone-500">(מאשרי הגעה בלבד)</span>
+          </h2>
+          <dl className="grid grid-cols-2 gap-4 p-5 text-sm sm:grid-cols-3">
+            <MiniStat label="מנות טבעוניות" value={s.requirements.veganMeals} testId="stat-vegan-meals" />
+            <MiniStat label="מנות צמחוניות" value={s.requirements.vegetarianMeals} testId="stat-vegetarian-meals" />
+            <MiniStat label="אורחים עם אלרגיה" value={s.requirements.allergyGuests} testId="stat-allergy" />
+          </dl>
+          {s.requirements.allergies.length > 0 && (
+            <div className="border-t border-stone-100 px-5 py-3 text-sm" data-testid="allergy-list">
+              <span className="text-stone-500">אלרגיות: </span>
+              {s.requirements.allergies.join(" · ")}
+            </div>
+          )}
+          <div className="flex flex-wrap gap-3 border-t border-stone-100 px-5 py-3 text-sm">
+            <Link className="text-brand-600 underline" href="/guests?need=vegan">טבעוניים</Link>
+            <Link className="text-brand-600 underline" href="/guests?need=vegetarian">צמחוניים</Link>
+            <Link className="text-brand-600 underline" href="/guests?need=allergy">אלרגיות</Link>
+          </div>
+        </section>
+        <section className="rounded-2xl border border-stone-200 bg-white shadow-sm" data-testid="transport-stats">
+          <h2 className="border-b border-stone-100 px-5 py-3 font-semibold">
+            הסעות <span className="text-xs font-normal text-stone-500">(מאשרי הגעה בלבד)</span>
+          </h2>
+          <dl className="grid grid-cols-2 gap-4 p-5 text-sm sm:grid-cols-3">
+            <MiniStat label="אורחים שצריכים הסעה" value={s.requirements.transportGuests} testId="stat-transport-guests" />
+            <MiniStat label="אנשים בהסעה" value={s.requirements.transportPeople} testId="stat-transport-people" />
+            <MiniStat label="לא צריכים" value={s.requirements.noTransport} />
+          </dl>
+          {s.requirements.pickupLocations.length > 0 && (
+            <table className="w-full border-t border-stone-100 text-sm" data-testid="pickup-table">
+              <thead className="bg-stone-50 text-stone-600">
+                <tr>
+                  <th className="px-5 py-2 text-start font-medium">נקודת איסוף</th>
+                  <th className="px-3 py-2 text-start font-medium">אורחים</th>
+                  <th className="px-3 py-2 text-start font-medium">אנשים</th>
+                </tr>
+              </thead>
+              <tbody>
+                {s.requirements.pickupLocations.map((p) => (
+                  <tr key={p.location} className="border-t border-stone-100">
+                    <td className="px-5 py-2">{p.location}</td>
+                    <td className="ltr-num px-3 py-2 text-start">{p.guests}</td>
+                    <td className="ltr-num px-3 py-2 text-start">{p.people}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <div className="border-t border-stone-100 px-5 py-3 text-sm">
+            <Link className="text-brand-600 underline" href="/guests?need=transport">רשימת הצריכים הסעה</Link>
+          </div>
+        </section>
+      </div>
+
       <div className="grid gap-6 xl:grid-cols-5 [&>*]:min-w-0">
         <section className="rounded-2xl border border-stone-200 bg-white shadow-sm xl:col-span-3">
           <h2 className="border-b border-stone-100 px-5 py-3 font-semibold">לפי קבוצות</h2>

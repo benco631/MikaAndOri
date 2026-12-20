@@ -133,14 +133,32 @@ export default function SettingsPage() {
             <input type="checkbox" checked={form.showCountdown} onChange={(e) => set("showCountdown", e.target.checked)} />
             הצגת ספירה לאחור
           </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={form.askDietary} onChange={(e) => set("askDietary", e.target.checked)} data-testid="ask-dietary" />
-            שדה העדפות תזונתיות
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={form.askNotes} onChange={(e) => set("askNotes", e.target.checked)} />
-            שדה הערות ובקשות מיוחדות
-          </label>
+          <div className="sm:col-span-2 rounded-xl border border-stone-200 p-3" data-testid="question-settings">
+            <div className="mb-2 text-sm font-semibold">שאלות בטופס (למגיעים בלבד)</div>
+            <div className="grid gap-2 text-sm sm:grid-cols-2">
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={form.askDietary} onChange={(e) => set("askDietary", e.target.checked)} data-testid="ask-dietary" />
+                שאלת דרישות אוכל (טבעוני / צמחוני / אלרגיה)
+              </label>
+              <label className={`flex items-center gap-2 ${form.askDietary ? "" : "opacity-50"}`}>
+                <input type="checkbox" checked={form.dietaryRequired} disabled={!form.askDietary} onChange={(e) => set("dietaryRequired", e.target.checked)} data-testid="dietary-required" />
+                חובה לענות
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={form.askTransport} onChange={(e) => set("askTransport", e.target.checked)} data-testid="ask-transport" />
+                שאלת הסעה לחתונה
+              </label>
+              <label className={`flex items-center gap-2 ${form.askTransport ? "" : "opacity-50"}`}>
+                <input type="checkbox" checked={form.transportRequired} disabled={!form.askTransport} onChange={(e) => set("transportRequired", e.target.checked)} data-testid="transport-required" />
+                חובה לענות
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={form.askNotes} onChange={(e) => set("askNotes", e.target.checked)} data-testid="ask-notes" />
+                שדה הערות וברכות (תמיד לא חובה)
+              </label>
+            </div>
+            <p className="mt-2 text-xs text-stone-500">פירוט אלרגיה ונקודת איסוף להסעה הם תמיד חובה כשהאפשרות המתאימה נבחרה.</p>
+          </div>
         </div>
       </Card>
 

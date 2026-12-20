@@ -17,6 +17,8 @@ export const GuestFilterSchema = z.object({
   consent: z.enum(["UNKNOWN", "GRANTED", "OPTED_OUT"]).optional(),
   group: z.string().max(50).optional(),
   attention: z.enum(["1"]).optional(),
+  /** Catering / transportation requirements of confirmed guests. */
+  need: z.enum(["vegan", "vegetarian", "allergy", "transport", "any"]).optional(),
   sort: z.enum(["name", "updated", "status"]).optional(),
 });
 export type GuestFilter = z.infer<typeof GuestFilterSchema>;
@@ -40,6 +42,12 @@ export function guestWhere(f: GuestFilter): Prisma.GuestWhereInput {
   if (f.group === NO_GROUP) where.AND = [{ OR: [{ group: null }, { group: "" }] }];
   else if (f.group) where.group = f.group;
   if (f.attention) where.needsAttention = true;
+  if (f.need) {
+    where.rsvpStatus = "CONFIRMED";
+    if (f.need === "transport") where.needsTransport = true;
+    else if (f.need === "any") where.AND = [...((where.AND as Prisma.GuestWhereInput[]) ?? []), { OR: [{ needsTransport: true }, { dietChoices: { hasSome: ["vegan", "vegetarian", "allergy"] } }] }];
+    else where.dietChoices = { has: f.need };
+  }
   return where;
 }
 

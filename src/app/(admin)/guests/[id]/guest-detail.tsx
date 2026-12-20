@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Guest, Message, RsvpResponse } from "@/generated/prisma/browser";
 import { Alert, Badge, Button, Card, Field, Input, Select, Textarea, api } from "@/components/ui";
 import { ChatView } from "@/components/chat";
+import { dietSummary } from "@/lib/rsvp/questions";
 import { CONSENT, INVITE, RESPONSE_SOURCE, RSVP, STAGE, STD, copyText, formatPhone, formatTime, guestLink } from "@/components/labels";
 
 const WINDOW_MS = 24 * 3600 * 1000;
@@ -229,7 +230,8 @@ function LinkCard({
 }
 
 function WebsiteAnswerCard({ guest }: { guest: Guest }) {
-  if (!guest.dietary && !guest.guestMessage && guest.stdStatus === "PENDING") return null;
+  const diet = dietSummary({ ...guest, dietChoices: guest.dietChoices as never });
+  if (!guest.dietary && !guest.guestMessage && guest.stdStatus === "PENDING" && !diet && guest.needsTransport === null) return null;
   return (
     <Card title="מהאתר">
       <dl className="space-y-2 text-sm">
@@ -247,9 +249,21 @@ function WebsiteAnswerCard({ guest }: { guest: Guest }) {
             </dd>
           </div>
         )}
+        {diet && (
+          <div>
+            <dt className="text-stone-500">דרישות אוכל</dt>
+            <dd data-testid="guest-diet">{diet}</dd>
+          </div>
+        )}
+        {guest.needsTransport !== null && (
+          <div>
+            <dt className="text-stone-500">הסעה</dt>
+            <dd data-testid="guest-transport">{guest.needsTransport ? `צריכים הסעה · נקודת איסוף: ${guest.transportPickup ?? "—"}` : "לא צריכים הסעה"}</dd>
+          </div>
+        )}
         {guest.dietary && (
           <div>
-            <dt className="text-stone-500">העדפות תזונתיות</dt>
+            <dt className="text-stone-500">הערת תזונה (טקסט חופשי ישן)</dt>
             <dd data-testid="guest-dietary">{guest.dietary}</dd>
           </div>
         )}
@@ -284,6 +298,8 @@ function ResponsesCard({ responses }: { responses: RsvpResponse[] }) {
                     <span className="ltr-num">{r.adults}</span> מבוגרים, <span className="ltr-num">{r.children ?? 0}</span> ילדים
                   </span>
                 )}
+                {r.dietChoices.length > 0 && <span className="text-stone-600">· {dietSummary({ ...r, dietChoices: r.dietChoices as never })}</span>}
+                {r.needsTransport !== null && <span className="text-stone-600">· {r.needsTransport ? `הסעה מ${r.transportPickup ?? "—"}` : "בלי הסעה"}</span>}
               </span>
               <span className="text-xs text-stone-500">
                 {RESPONSE_SOURCE[r.source] ?? r.source} · {formatTime(r.createdAt)}

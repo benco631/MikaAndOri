@@ -115,8 +115,17 @@ model Guest {
   linkFirstOpenedAt    DateTime?
   linkLastOpenedAt     DateTime?
   /// Guest-provided extras from the RSVP website.
+  /// Legacy free-text dietary note (older answers); new answers use the fields below.
   dietary              String?
   guestMessage         String?
+  /// Dietary multiple choice: none | vegan | vegetarian | allergy ("none" is exclusive).
+  dietChoices          String[]  @default([])
+  veganMeals           Int?
+  vegetarianMeals      Int?
+  allergyDetails       String?
+  /// Transportation to the wedding: null = not answered.
+  needsTransport       Boolean?
+  transportPickup      String?
   /// Where the current final RSVP came from: web | whatsapp | admin
   rsvpSource           String?
   rsvpFirstSubmittedAt DateTime?
@@ -150,6 +159,12 @@ model RsvpResponse {
   children     Int?
   dietary      String?
   message      String?
+  dietChoices     String[] @default([])
+  veganMeals      Int?
+  vegetarianMeals Int?
+  allergyDetails  String?
+  needsTransport  Boolean?
+  transportPickup String?
   source       String // web | admin | whatsapp
   /// Client-generated id: a double submit of the same form is stored once.
   submissionId String?       @unique
@@ -253,6 +268,9 @@ model WeddingSettings {
   rsvpPhase             String   @default("RSVP")
   publicRsvpEnabled     Boolean  @default(true)
   askDietary            Boolean  @default(true)
+  dietaryRequired       Boolean  @default(false)
+  askTransport          Boolean  @default(true)
+  transportRequired     Boolean  @default(true)
   askNotes              Boolean  @default(true)
   showCountdown         Boolean  @default(true)
   remindersEnabled      Boolean  @default(true)

@@ -6,7 +6,11 @@ Each guest receives a personal WhatsApp template message with a unique link to a
 * **Personal RSVP website** (`/rsvp/<token>`):
   * mobile first, ivory, olive and gold;
   * couple names, invitation image, date and venue, countdown, Waze and Google Maps buttons, add to calendar;
-  * live total, guest limit, optional dietary and notes fields, confirmation screen.
+  * multiple-choice answers sized to each invitation (adults, children, live total);
+  * food requirements (vegan or vegetarian meal counts, allergies with mandatory details) and transportation (with a mandatory pickup location);
+  * a confirmation screen; answers can be edited until the deadline.
+  * Section order: names and invitation image → date and countdown → RSVP → venue → Waze/Google Maps → add to calendar.
+  * The admin decides which questions appear and which are mandatory. The dashboard, filters and Excel export include meals, allergies and transport.
   * Texts, images, colors and switches are all editable in Settings.
 * **Secure links:** random unguessable tokens, revoke or regenerate from the guest page, anti-enumeration rate limits, and no ids or phone numbers in URLs.
 * **Campaigns:** Save the Date, official invitation, final confirmation and reminder.

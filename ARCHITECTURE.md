@@ -26,6 +26,11 @@ admin ──► /rsvp/preview              sample guest (admin session only); ad
 * For `CONFIRMED`: at least one adult, at most the guest's `maxGuests` (20 when unset), and no children when the event is adults only.
 * Declined means 0/0. Undecided stores no numbers.
 * Text fields are length-capped and stripped of control characters, and they are stored only when the admin enabled them.
+* Questionnaire (`src/lib/rsvp/questions.ts`, final phase, attending guests only). The same pure function validates in the browser and on the server:
+  * Diet is a multiple choice: none, vegan, vegetarian, allergy. "none" is exclusive. Vegan and vegetarian need a meal count between 1 and the party size (their sum at most the party size). An allergy needs details.
+  * Transport is yes/no. "Yes" needs a pickup location.
+  * The admin chooses, per question, whether it is shown and whether it is mandatory (`askDietary`/`dietaryRequired`, `askTransport`/`transportRequired`). Answering "not attending" or "not sure" clears these answers.
+* Countdown (`src/lib/rsvp/countdown.ts`). The server computes the start instant from the date and time in `APP_TIMEZONE` (Asia/Jerusalem, DST-aware). The browser only subtracts its own clock, aligns ticks to whole seconds, re-syncs when the tab becomes visible, and never shows negative values. With no time set, it counts to 00:00 on the wedding day.
 * Closed when submissions are disabled, after the deadline (final phase only), or after the wedding day.
 
 One transaction locks the guest row (`SELECT … FOR UPDATE`), writes an `RsvpResponse` history row and updates the guest. Concurrent submissions from several devices are therefore applied in order. The browser sends a `submissionId` (unique index), so a re-sent form is stored once, even when two copies race. Guests can change their answer until the deadline.

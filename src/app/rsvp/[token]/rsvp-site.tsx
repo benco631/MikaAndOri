@@ -2,6 +2,18 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { PublicGuest, PublicView } from "@/lib/rsvp/service";
+import { countdownParts, msToNextTick } from "@/lib/rsvp/countdown";
+import {
+  ALLERGY_MAX,
+  DIET_OPTIONS,
+  PICKUP_MAX,
+  QUESTION_TEXT,
+  dietSummary,
+  toggleDiet,
+  extrasErrors,
+  type DietChoice,
+  type ExtrasField,
+} from "@/lib/rsvp/questions";
 
 type Mode = "guest" | "admin" | "preview";
 type Status = "CONFIRMED" | "DECLINED" | "UNDECIDED";
@@ -22,16 +34,18 @@ function newSubmissionId(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("") || String(Date.now()) + Math.random().toString(16).slice(2);
 }
 
+const range = (from: number, to: number) => (to < from ? [] : Array.from({ length: to - from + 1 }, (_, i) => from + i));
+
 const CHOICES: Record<"RSVP" | "SAVE_THE_DATE", { value: Status; title: string; sub: string; icon: string }[]> = {
   RSVP: [
     { value: "CONFIRMED", title: "מגיעים", sub: "נשמח לחגוג איתכם", icon: "🥂" },
-    { value: "DECLINED", title: "לא נוכל להגיע", sub: "נחגוג איתכם ברוח", icon: "💌" },
-    { value: "UNDECIDED", title: "עדיין לא יודעים", sub: "נעדכן בהמשך", icon: "⏳" },
+    { value: "DECLINED", title: "לא מגיעים", sub: "נחגוג איתכם ברוח", icon: "💌" },
+    { value: "UNDECIDED", title: "עדיין לא בטוחים", sub: "נעדכן בהמשך", icon: "⏳" },
   ],
   SAVE_THE_DATE: [
     { value: "CONFIRMED", title: "נשתדל להגיע", sub: "שמרנו את התאריך", icon: "📅" },
     { value: "DECLINED", title: "כנראה שלא", sub: "נחגוג איתכם ברוח", icon: "💌" },
-    { value: "UNDECIDED", title: "עוד לא יודעים", sub: "נעדכן בהמשך", icon: "⏳" },
+    { value: "UNDECIDED", title: "עדיין לא בטוחים", sub: "נעדכן בהמשך", icon: "⏳" },
   ],
 };
 
@@ -69,7 +83,7 @@ function Ornament({ className = "" }: { className?: string }) {
   return <div className={`rsvp-ornament mx-auto ${className}`} aria-hidden />;
 }
 
-function Icon({ name }: { name: "calendar" | "clock" | "pin" | "nav" | "check" | "heart" }) {
+function Icon({ name }: { name: "calendar" | "clock" | "pin" | "nav" | "check" | "heart" | "bus" }) {
   const paths: Record<string, ReactNode> = {
     calendar: <path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />,
     clock: <path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />,
@@ -77,6 +91,7 @@ function Icon({ name }: { name: "calendar" | "clock" | "pin" | "nav" | "check" |
     nav: <path d="m3 11 18-8-8 18-2-8-8-2Z" />,
     check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
     heart: <path d="M12 20s-7.5-4.6-9.2-9.4C1.6 7.1 3.9 4 7.2 4c2 0 3.4 1.1 4.8 2.8C13.4 5.1 14.8 4 16.8 4c3.3 0 5.6 3.1 4.4 6.6C19.5 15.4 12 20 12 20Z" />,
+    bus: <path d="M6 17h12M6 17a2 2 0 1 0 4 0M14 17a2 2 0 1 0 4 0M5 5h14v10H5zM5 10h14" />,
   };
   return (
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -85,78 +100,99 @@ function Icon({ name }: { name: "calendar" | "clock" | "pin" | "nav" | "check" |
   );
 }
 
+/**
+ * Live countdown. The target instant comes from the server (wedding date + time in Asia/Jerusalem);
+ * the browser only subtracts its clock, so a refresh or a different device timezone gives the same
+ * result. Ticks are aligned to whole seconds, and a tab coming back from the background (mobile
+ * browsers pause timers) is re-synced immediately. Never shows negative values.
+ */
 function Countdown({ startsAt }: { startsAt: string }) {
+  const target = useMemo(() => new Date(startsAt).getTime(), [startsAt]);
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
-    setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
-  const target = new Date(startsAt).getTime();
-  if (now !== null && now >= target) return null;
-  const diff = now === null ? null : target - now;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = () => {
+      const n = Date.now();
+      setNow(n);
+      if (n < target) timer = setTimeout(tick, msToNextTick(target, n));
+    };
+    const resync = () => {
+      if (document.visibilityState === "visible") {
+        clearTimeout(timer);
+        tick();
+      }
+    };
+    tick();
+    document.addEventListener("visibilitychange", resync);
+    window.addEventListener("pageshow", resync);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", resync);
+      window.removeEventListener("pageshow", resync);
+    };
+  }, [target]);
+
+  const p = now === null ? null : countdownParts(target, now);
+  if (p?.started) {
+    return (
+      <p className="mt-6 font-display text-2xl text-[var(--primary)]" data-testid="countdown-done">
+        היום הגדול הגיע! 🎉
+      </p>
+    );
+  }
   const parts = [
-    { label: "ימים", value: diff === null ? null : Math.floor(diff / 86_400_000) },
-    { label: "שעות", value: diff === null ? null : Math.floor(diff / 3_600_000) % 24 },
-    { label: "דקות", value: diff === null ? null : Math.floor(diff / 60_000) % 60 },
-    { label: "שניות", value: diff === null ? null : Math.floor(diff / 1000) % 60 },
+    { key: "days", label: "ימים", value: p?.days },
+    { key: "hours", label: "שעות", value: p?.hours },
+    { key: "minutes", label: "דקות", value: p?.minutes },
+    { key: "seconds", label: "שניות", value: p?.seconds },
   ];
   return (
-    <div className="mt-10 flex justify-center gap-3 sm:gap-5" aria-label="ספירה לאחור לחתונה" data-testid="countdown">
-      {parts.map((p) => (
-        <div key={p.label} className="w-16 text-center sm:w-20">
-          <div className="font-display text-3xl tabular-nums text-[var(--primary)] sm:text-4xl" style={{ direction: "ltr" }}>
-            {p.value === null ? "–" : String(p.value).padStart(2, "0")}
+    <div className="mt-6 flex justify-center gap-2 sm:gap-5" role="timer" aria-label="ספירה לאחור לחתונה" data-testid="countdown" data-target={startsAt}>
+      {parts.map((x) => (
+        <div key={x.key} className="w-[4.25rem] text-center sm:w-20">
+          <div className="font-display text-3xl tabular-nums text-[var(--primary)] sm:text-4xl" style={{ direction: "ltr" }} data-testid={`countdown-${x.key}`}>
+            {x.value === undefined ? "–" : String(x.value).padStart(2, "0")}
           </div>
-          <div className="mt-1 text-xs tracking-widest text-[var(--ink-soft)]">{p.label}</div>
+          <div className="mt-1 text-xs tracking-widest text-[var(--ink-soft)]">{x.label}</div>
         </div>
       ))}
     </div>
   );
 }
 
-function Counter({
-  id,
-  label,
-  hint,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  hint?: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (v: number) => void;
-}) {
-  const [pop, setPop] = useState(0);
-  const change = (v: number) => {
-    onChange(v);
-    setPop((p) => p + 1);
-  };
+/** Predefined numeric options as large tap targets (radio group). */
+function NumberChoice({ id, label, hint, options, value, onChange, error }: { id: string; label: string; hint?: string; options: number[]; value: number | null; onChange: (v: number) => void; error?: string }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-3">
-      <div>
-        <div className="font-semibold" id={`${id}-label`}>
-          {label}
-        </div>
-        {hint && <div className="text-sm text-[var(--ink-soft)]">{hint}</div>}
+    <fieldset className="mt-6">
+      <legend className="font-semibold" id={`${id}-label`}>
+        {label}
+        {hint && <span className="ms-2 text-sm font-normal text-[var(--ink-soft)]">{hint}</span>}
+      </legend>
+      <div role="radiogroup" aria-labelledby={`${id}-label`} className="mt-3 flex flex-wrap gap-2" data-testid={`${id}-options`}>
+        {options.map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={value === n}
+            onClick={() => onChange(n)}
+            className="rsvp-choice rsvp-num"
+            data-testid={`${id}-option-${n}`}
+          >
+            {n}
+          </button>
+        ))}
       </div>
-      <div className="flex items-center gap-3" role="group" aria-labelledby={`${id}-label`}>
-        <button type="button" className="rsvp-counter-btn" onClick={() => change(value + 1)} disabled={value >= max} aria-label={`הוספת ${label}`} data-testid={`${id}-plus`}>
-          +
-        </button>
-        <output key={pop} className="rsvp-pop w-8 text-center font-display text-3xl tabular-nums" aria-live="polite" data-testid={`${id}-value`}>
-          {value}
-        </output>
-        <button type="button" className="rsvp-counter-btn" onClick={() => change(value - 1)} disabled={value <= min} aria-label={`הפחתת ${label}`} data-testid={`${id}-minus`}>
-          −
-        </button>
-      </div>
-    </div>
+      {error && <FieldError id={id} text={error} />}
+    </fieldset>
+  );
+}
+
+function FieldError({ id, text }: { id: string; text: string }) {
+  return (
+    <p role="alert" id={`${id}-error`} className="mt-2 text-sm font-semibold text-red-700" data-testid={`error-${id}`}>
+      {text}
+    </p>
   );
 }
 
@@ -171,6 +207,8 @@ export function RsvpSite({ view, token, mode }: { view: PublicView; token: strin
     "--accent": w.theme.accent,
   } as CSSProperties;
   const hasCover = !!w.coverImageUrl;
+  const hasNav = !!(w.nav.waze || w.nav.google);
+  const hasCalendar = !!(w.hasCalendar || w.googleCalendar);
 
   return (
     <main className="rsvp-shell min-h-screen overflow-x-hidden" style={vars}>
@@ -180,13 +218,15 @@ export function RsvpSite({ view, token, mode }: { view: PublicView; token: strin
         </div>
       )}
 
-      {/* Hero */}
+      {/* 1. Names + main invitation image */}
       <header
-        className="relative flex min-h-[88svh] flex-col items-center justify-center px-6 pb-16 pt-20 text-center"
+        className="relative flex flex-col items-center px-6 pb-10 pt-16 text-center sm:pt-24"
+        data-section="hero"
+        data-testid="section-hero"
         style={
           hasCover
-            ? { backgroundImage: `linear-gradient(to bottom, color-mix(in srgb, var(--bg) 25%, transparent), var(--bg) 92%), url("${w.coverImageUrl}")`, backgroundSize: "cover", backgroundPosition: "center" }
-            : { backgroundImage: "radial-gradient(ellipse at top, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%), radial-gradient(ellipse at bottom, color-mix(in srgb, var(--primary) 10%, transparent), transparent 55%)" }
+            ? { backgroundImage: `linear-gradient(to bottom, color-mix(in srgb, var(--bg) 25%, transparent), var(--bg) 92%), url("${w.coverImageUrl}")`, backgroundSize: "cover", backgroundPosition: "center top" }
+            : { backgroundImage: "radial-gradient(ellipse at top, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%)" }
         }
       >
         <p className="rsvp-fade text-sm font-semibold uppercase tracking-[0.35em] rsvp-gold">{w.headline || (view.phase === "SAVE_THE_DATE" ? "שמרו את התאריך" : "מתחתנים")}</p>
@@ -202,106 +242,119 @@ export function RsvpSite({ view, token, mode }: { view: PublicView; token: strin
           )}
         </h1>
         <Ornament className="rsvp-fade rsvp-delay-2 mt-8" />
-        {(w.dateText || w.venueName) && (
-          <div className="rsvp-fade rsvp-delay-2 mt-7 space-y-1 text-lg sm:text-xl">
-            {w.dateText && (
-              <p data-testid="wedding-date">
-                {w.dateText}
-                {w.time && <span className="text-[var(--ink-soft)]"> · {w.time}</span>}
-              </p>
-            )}
-            {w.venueName && <p className="text-[var(--ink-soft)]">{w.venueName}</p>}
-          </div>
+        <p className="rsvp-fade rsvp-delay-2 mt-7 font-display text-2xl text-[var(--primary)] sm:text-3xl" data-testid="greeting">
+          {w.greeting}
+        </p>
+        {w.intro && <p className="rsvp-fade rsvp-delay-3 mx-auto mt-4 max-w-lg whitespace-pre-line text-lg leading-relaxed text-[var(--ink-soft)]">{w.intro}</p>}
+        {w.invitationImageUrl && (
+          <figure className="rsvp-fade rsvp-delay-3 rsvp-card mx-auto mt-9 w-full max-w-md overflow-hidden p-3" data-testid="invitation-image">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={w.invitationImageUrl} alt={`ההזמנה לחתונה של ${w.couple}`} className="w-full rounded-[1.25rem]" decoding="async" />
+          </figure>
         )}
-        {w.showCountdown && w.startsAt && <Countdown startsAt={w.startsAt} />}
-        <a href="#rsvp" className="rsvp-fade rsvp-delay-3 rsvp-btn rsvp-btn-primary mt-10 px-8">
-          {view.phase === "SAVE_THE_DATE" ? "לעדכון" : "לאישור הגעה"}
-        </a>
       </header>
 
-      <div className="mx-auto max-w-2xl space-y-14 px-5 pb-20">
-        {/* Personal greeting */}
-        <Reveal className="text-center">
-          <p className="font-display text-3xl text-[var(--primary)] sm:text-4xl" data-testid="greeting">
-            {w.greeting}
-          </p>
-          {w.intro && <p className="mx-auto mt-4 max-w-lg whitespace-pre-line text-lg leading-relaxed text-[var(--ink-soft)]">{w.intro}</p>}
-        </Reveal>
+      <div className="mx-auto max-w-2xl space-y-10 px-5 pb-20">
+        {/* 2. Date + countdown */}
+        {(w.dateText || w.startsAt) && (
+          <section className="text-center" data-section="date" data-testid="section-date" aria-label="מועד החתונה">
+            {w.dateText && (
+              <p className="flex items-center justify-center gap-2 text-xl sm:text-2xl" data-testid="wedding-date">
+                <span className="rsvp-gold">
+                  <Icon name="calendar" />
+                </span>
+                {w.dateText}
+              </p>
+            )}
+            {w.time && (
+              <p className="mt-2 flex items-center justify-center gap-2 text-lg text-[var(--ink-soft)]" data-testid="wedding-time">
+                <span className="rsvp-gold">
+                  <Icon name="clock" />
+                </span>
+                קבלת פנים בשעה <span style={{ direction: "ltr", unicodeBidi: "embed" }}>{w.time}</span>
+              </p>
+            )}
+            {w.showCountdown && w.startsAt && <Countdown startsAt={w.startsAt} />}
+          </section>
+        )}
 
-        {w.invitationImageUrl && (
+        {/* 3. RSVP questionnaire */}
+        <section id="rsvp" className="rsvp-card scroll-mt-16 p-6 sm:p-9" data-section="rsvp" data-testid="section-rsvp" aria-labelledby="rsvp-title">
+          <RsvpForm view={view} token={token} mode={mode} />
+        </section>
+
+        {/* 4. Venue and arrival */}
+        {(w.venueName || w.venueAddress || w.time) && (
           <Reveal>
-            <figure className="rsvp-card mx-auto max-w-md overflow-hidden p-3">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={w.invitationImageUrl} alt={`ההזמנה לחתונה של ${w.couple}`} className="w-full rounded-[1.25rem]" loading="lazy" decoding="async" />
-            </figure>
+            <section className="rsvp-card p-7 sm:p-9" data-section="venue" data-testid="section-venue" aria-labelledby="venue-title">
+              <h2 id="venue-title" className="text-center font-display text-3xl text-[var(--primary)]">
+                המקום והגעה
+              </h2>
+              <Ornament className="mt-4" />
+              <dl className="mt-7 space-y-5 text-lg">
+                {(w.venueName || w.venueAddress) && (
+                  <div className="flex items-start gap-4">
+                    <dt className="mt-0.5 rsvp-gold">
+                      <Icon name="pin" />
+                      <span className="sr-only">מקום</span>
+                    </dt>
+                    <dd>
+                      {w.venueName && (
+                        <div className="font-semibold" data-testid="venue-name">
+                          {w.venueName}
+                        </div>
+                      )}
+                      {w.venueAddress && <div className="text-[var(--ink-soft)]">{w.venueAddress}</div>}
+                    </dd>
+                  </div>
+                )}
+                {w.time && (
+                  <div className="flex items-start gap-4">
+                    <dt className="mt-0.5 rsvp-gold">
+                      <Icon name="clock" />
+                      <span className="sr-only">שעה</span>
+                    </dt>
+                    <dd>
+                      קבלת פנים בשעה <span style={{ direction: "ltr", unicodeBidi: "embed" }}>{w.time}</span>
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </section>
           </Reveal>
         )}
 
-        {/* Details */}
-        <Reveal>
-          <section className="rsvp-card p-7 sm:p-9" aria-labelledby="details-title">
-            <h2 id="details-title" className="text-center font-display text-3xl text-[var(--primary)]">
-              פרטי האירוע
-            </h2>
-            <Ornament className="mt-4" />
-            <dl className="mt-7 space-y-5 text-lg">
-              {w.dateText && (
-                <div className="flex items-start gap-4">
-                  <dt className="mt-0.5 rsvp-gold">
-                    <Icon name="calendar" />
-                    <span className="sr-only">תאריך</span>
-                  </dt>
-                  <dd>{w.dateText}</dd>
-                </div>
-              )}
-              {w.time && (
-                <div className="flex items-start gap-4">
-                  <dt className="mt-0.5 rsvp-gold">
-                    <Icon name="clock" />
-                    <span className="sr-only">שעה</span>
-                  </dt>
-                  <dd>
-                    קבלת פנים בשעה <span style={{ direction: "ltr", unicodeBidi: "embed" }}>{w.time}</span>
-                  </dd>
-                </div>
-              )}
-              {(w.venueName || w.venueAddress) && (
-                <div className="flex items-start gap-4">
-                  <dt className="mt-0.5 rsvp-gold">
-                    <Icon name="pin" />
-                    <span className="sr-only">מקום</span>
-                  </dt>
-                  <dd>
-                    {w.venueName && <div className="font-semibold">{w.venueName}</div>}
-                    {w.venueAddress && <div className="text-[var(--ink-soft)]">{w.venueAddress}</div>}
-                  </dd>
-                </div>
-              )}
-            </dl>
-            {(w.nav.waze || w.nav.google) && (
-              <div className="mt-8 grid gap-3 sm:grid-cols-2">
-                {w.nav.waze && (
-                  <a className="rsvp-btn rsvp-btn-outline" href={w.nav.waze} target="_blank" rel="noopener noreferrer" data-testid="nav-waze">
-                    <Icon name="nav" /> ניווט ב-Waze
-                  </a>
-                )}
-                {w.nav.google && (
-                  <a className="rsvp-btn rsvp-btn-outline" href={w.nav.google} target="_blank" rel="noopener noreferrer" data-testid="nav-google">
-                    <Icon name="pin" /> Google Maps
-                  </a>
-                )}
-              </div>
+        {/* 5. Navigation */}
+        {hasNav && (
+          <section className="grid gap-3 sm:grid-cols-2" data-section="nav" data-testid="section-nav" aria-label="ניווט למקום">
+            {w.nav.waze && (
+              <a className="rsvp-btn rsvp-btn-outline" href={w.nav.waze} target="_blank" rel="noopener noreferrer" data-testid="nav-waze">
+                <Icon name="nav" /> ניווט ב-Waze
+              </a>
             )}
-            <CalendarButtons view={view} token={token} />
+            {w.nav.google && (
+              <a className="rsvp-btn rsvp-btn-outline" href={w.nav.google} target="_blank" rel="noopener noreferrer" data-testid="nav-google">
+                <Icon name="pin" /> Google Maps
+              </a>
+            )}
           </section>
-        </Reveal>
+        )}
 
-        {/* RSVP */}
-        <Reveal>
-          <section id="rsvp" className="rsvp-card scroll-mt-16 p-7 sm:p-9" aria-labelledby="rsvp-title">
-            <RsvpForm view={view} token={token} mode={mode} />
+        {/* 6. Add to calendar */}
+        {hasCalendar && (
+          <section className="grid gap-3 sm:grid-cols-2" data-section="calendar" data-testid="section-calendar" aria-label="הוספה ליומן">
+            {w.hasCalendar && (
+              <a className="rsvp-btn rsvp-btn-outline" href={`/rsvp/${token}/calendar`} data-testid="add-calendar">
+                <Icon name="calendar" /> הוספה ליומן
+              </a>
+            )}
+            {w.googleCalendar && (
+              <a className="rsvp-btn rsvp-btn-outline" href={w.googleCalendar} target="_blank" rel="noopener noreferrer" data-testid="add-google-calendar">
+                <Icon name="calendar" /> Google Calendar
+              </a>
+            )}
           </section>
-        </Reveal>
+        )}
 
         <footer className="pt-4 text-center">
           <Ornament />
@@ -313,23 +366,32 @@ export function RsvpSite({ view, token, mode }: { view: PublicView; token: strin
   );
 }
 
-function CalendarButtons({ view, token }: { view: PublicView; token: string }) {
-  const w = view.wedding;
-  if (!w.hasCalendar && !w.googleCalendar) return null;
-  return (
-    <div className="mt-3 grid gap-3 sm:grid-cols-2">
-      {w.hasCalendar && (
-        <a className="rsvp-btn rsvp-btn-outline" href={`/rsvp/${token}/calendar`} data-testid="add-calendar">
-          <Icon name="calendar" /> הוספה ליומן
-        </a>
-      )}
-      {w.googleCalendar && (
-        <a className="rsvp-btn rsvp-btn-outline" href={w.googleCalendar} target="_blank" rel="noopener noreferrer">
-          <Icon name="calendar" /> Google Calendar
-        </a>
-      )}
-    </div>
-  );
+type FormState = {
+  status: Status | null;
+  adults: number | null;
+  children: number;
+  diet: DietChoice[];
+  veganMeals: number | null;
+  vegetarianMeals: number | null;
+  allergy: string;
+  transport: boolean | null;
+  pickup: string;
+  message: string;
+};
+
+function fromGuest(g: PublicGuest): FormState {
+  return {
+    status: g.status === "PENDING" ? null : (g.status as Status),
+    adults: g.status === "CONFIRMED" && g.adults ? g.adults : null,
+    children: g.children ?? 0,
+    diet: g.dietChoices,
+    veganMeals: g.veganMeals,
+    vegetarianMeals: g.vegetarianMeals,
+    allergy: g.allergyDetails ?? "",
+    transport: g.needsTransport,
+    pickup: g.transportPickup ?? "",
+    message: g.message,
+  };
 }
 
 function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode: Mode }) {
@@ -339,17 +401,26 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
   const answered = guest.status !== "PENDING";
   const [editing, setEditing] = useState(!answered);
   const [justSaved, setJustSaved] = useState(false);
-  const [status, setStatus] = useState<Status | null>(answered ? (guest.status as Status) : null);
-  const [adults, setAdults] = useState(Math.max(1, guest.adults ?? 1));
-  const [children, setChildren] = useState(guest.children ?? 0);
-  const [dietary, setDietary] = useState(guest.dietary);
-  const [message, setMessage] = useState(guest.message);
+  const [f, setF] = useState<FormState>(() => fromGuest(view.guest));
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<ExtrasField | "adults", string>>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const submissionId = useRef(newSubmissionId());
 
+  const set = (patch: Partial<FormState>) => {
+    setF((s) => ({ ...s, ...patch }));
+    setFieldErrors({});
+    setError("");
+  };
+
   const limit = guest.limit;
-  const total = adults + (w.childrenInvited ? children : 0);
+  const kids = w.childrenInvited ? f.children : 0;
+  const total = (f.adults ?? 0) + kids;
+  const attending = f.status === "CONFIRMED";
+  const finalAnswer = attending && !std;
+  const cfg = { askDietary: w.askDietary, dietaryRequired: w.dietaryRequired, askTransport: w.askTransport, transportRequired: w.transportRequired };
+  const mealOptions = range(1, Math.max(1, total));
+
   const closedText = useMemo(() => {
     if (view.closed === "disabled") return "אישורי ההגעה סגורים כרגע.";
     if (view.closed === "over") return "האירוע כבר התקיים – תודה שחגגתם איתנו!";
@@ -357,33 +428,102 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
     return "";
   }, [view.closed]);
 
+  function chooseAdults(n: number) {
+    // Keep the party within the invitation's capacity.
+    const children = Math.min(f.children, Math.max(0, limit - n));
+    const t = n + (w.childrenInvited ? children : 0);
+    set({
+      adults: n,
+      children,
+      veganMeals: f.veganMeals && f.veganMeals > t ? t : f.veganMeals,
+      vegetarianMeals: f.vegetarianMeals && f.vegetarianMeals > t ? t : f.vegetarianMeals,
+    });
+  }
+  function chooseChildren(n: number) {
+    const t = (f.adults ?? 0) + n;
+    set({ children: n, veganMeals: f.veganMeals && f.veganMeals > t ? t : f.veganMeals, vegetarianMeals: f.vegetarianMeals && f.vegetarianMeals > t ? t : f.vegetarianMeals });
+  }
+  function chooseDiet(v: DietChoice) {
+    const diet = toggleDiet(f.diet, v);
+    // With one guest there is nothing to count: one meal.
+    const single = total === 1 ? 1 : null;
+    set({
+      diet,
+      veganMeals: diet.includes("vegan") ? (f.veganMeals ?? single) : null,
+      vegetarianMeals: diet.includes("vegetarian") ? (f.vegetarianMeals ?? single) : null,
+    });
+  }
+
+  function focusField(field: string) {
+    const el = document.querySelector<HTMLElement>(`[data-field="${field}"]`);
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    el?.querySelector<HTMLElement>("input, textarea, button")?.focus({ preventScroll: true });
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!status) {
+    if (!f.status) {
       setError("נא לבחור אם תגיעו");
       return;
     }
+    if (attending && !std && f.adults === null) {
+      setFieldErrors({ adults: "נא לבחור כמה מבוגרים יגיעו" });
+      focusField("adults");
+      return;
+    }
+    if (finalAnswer) {
+      const errs = extrasErrors(
+        { dietChoices: f.diet, veganMeals: f.veganMeals, vegetarianMeals: f.vegetarianMeals, allergyDetails: f.allergy, needsTransport: f.transport, transportPickup: f.pickup },
+        cfg,
+        total,
+      );
+      const first = Object.keys(errs)[0];
+      if (first) {
+        setFieldErrors(errs);
+        focusField(first);
+        return;
+      }
+    }
     setError("");
+    const body = {
+      status: f.status,
+      adults: attending ? f.adults : null,
+      children: attending ? kids : null,
+      message: w.askNotes ? f.message : null,
+      ...(finalAnswer
+        ? {
+            dietChoices: w.askDietary ? f.diet : [],
+            veganMeals: f.diet.includes("vegan") ? f.veganMeals : null,
+            vegetarianMeals: f.diet.includes("vegetarian") ? f.vegetarianMeals : null,
+            allergyDetails: f.diet.includes("allergy") ? f.allergy : null,
+            needsTransport: w.askTransport ? f.transport : null,
+            transportPickup: f.transport ? f.pickup : null,
+          }
+        : {}),
+      submissionId: submissionId.current,
+    };
     if (mode === "preview") {
-      setGuest({ ...guest, status, adults: status === "CONFIRMED" ? adults : status === "DECLINED" ? 0 : null, children: status === "CONFIRMED" ? (w.childrenInvited ? children : 0) : status === "DECLINED" ? 0 : null, dietary, message });
+      const none = !finalAnswer;
+      setGuest({
+        ...guest,
+        status: f.status,
+        adults: attending ? f.adults : f.status === "DECLINED" ? 0 : null,
+        children: attending ? kids : f.status === "DECLINED" ? 0 : null,
+        message: f.message,
+        dietChoices: none ? [] : f.diet,
+        veganMeals: none ? null : (body.veganMeals ?? null),
+        vegetarianMeals: none ? null : (body.vegetarianMeals ?? null),
+        allergyDetails: none ? null : (body.allergyDetails ?? null),
+        needsTransport: none ? null : (body.needsTransport ?? null),
+        transportPickup: none ? null : (body.transportPickup ?? null),
+      });
       setEditing(false);
       setJustSaved(true);
       return;
     }
     setBusy(true);
     try {
-      const res = await fetch(`/api/rsvp/${token}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          status,
-          adults: status === "CONFIRMED" ? adults : null,
-          children: status === "CONFIRMED" ? (w.childrenInvited ? children : 0) : null,
-          dietary: w.askDietary && status === "CONFIRMED" ? dietary : null,
-          message: w.askNotes ? message : null,
-          submissionId: submissionId.current,
-        }),
-      });
+      const res = await fetch(`/api/rsvp/${token}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = (await res.json().catch(() => ({}))) as { error?: string; guest?: PublicGuest };
       if (!res.ok || !data.guest) {
         setError(data.error ?? "משהו השתבש. נסו שוב בעוד רגע.");
@@ -447,9 +587,8 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
               type="button"
               className="rsvp-btn rsvp-btn-outline mt-7"
               onClick={() => {
-                setStatus(guest.status === "PENDING" ? null : (guest.status as Status));
-                setAdults(Math.max(1, guest.adults ?? 1));
-                setChildren(guest.children ?? 0);
+                setF(fromGuest(guest));
+                setFieldErrors({});
                 setEditing(true);
                 setJustSaved(false);
               }}
@@ -465,18 +604,15 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
   }
 
   const choices = CHOICES[view.phase];
+  const childOptions = range(0, Math.max(0, limit - (f.adults ?? 1)));
   return (
-    <form onSubmit={submit} noValidate>
+    <form onSubmit={submit} noValidate data-testid="rsvp-form">
       <h2 id="rsvp-title" className="text-center font-display text-3xl text-[var(--primary)]">
         {std ? "תוכלו להגיע?" : "אישור הגעה"}
       </h2>
       <Ornament className="mt-4" />
       <p className="mt-5 text-center text-[var(--ink-soft)]">
-        {std
-          ? "זו עדיין לא ההזמנה הרשמית – רק נשמח לדעת אם לשמור לכם מקום."
-          : w.deadlineText
-            ? `נשמח לתשובתכם עד ${w.deadlineText}`
-            : "נשמח לדעת אם תגיעו"}
+        {std ? "זו עדיין לא ההזמנה הרשמית – רק נשמח לדעת אם לשמור לכם מקום." : w.deadlineText ? `נשמח לתשובתכם עד ${w.deadlineText}` : "נשמח לדעת אם תגיעו"}
       </p>
 
       <div role="radiogroup" aria-label="האם תגיעו?" className="mt-7 grid gap-3 sm:grid-cols-3">
@@ -485,8 +621,8 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
             key={c.value}
             type="button"
             role="radio"
-            aria-checked={status === c.value}
-            onClick={() => setStatus(c.value)}
+            aria-checked={f.status === c.value}
+            onClick={() => set({ status: c.value, ...(c.value === "CONFIRMED" && f.adults === null ? { adults: 1 } : {}) })}
             className="rsvp-choice px-4 py-4 text-center"
             data-testid={`choice-${c.value}`}
           >
@@ -499,43 +635,150 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
         ))}
       </div>
 
-      {status === "CONFIRMED" && (
-        <div className="rsvp-fade mt-7">
-          <div className="divide-y divide-[color-mix(in_srgb,var(--primary)_12%,transparent)]">
-            <Counter
+      {attending && (
+        <div className="rsvp-fade" data-testid="attending-questions">
+          <div data-field="adults">
+            <NumberChoice
               id="adults"
-              label="מבוגרים"
+              label="כמה מבוגרים?"
               hint={std ? "הערכה בלבד" : "כולל אותך"}
-              value={adults}
-              min={1}
-              max={limit - (w.childrenInvited ? children : 0)}
-              onChange={setAdults}
+              options={range(1, limit)}
+              value={f.adults}
+              onChange={chooseAdults}
+              error={fieldErrors.adults}
             />
-            {w.childrenInvited && <Counter id="children" label="ילדים" value={children} min={0} max={limit - adults} onChange={setChildren} />}
           </div>
-          <div className="mt-4 flex items-center justify-between rounded-2xl bg-[color-mix(in_srgb,var(--accent)_12%,white)] px-5 py-3">
+          {w.childrenInvited && limit > 1 && (
+            <NumberChoice id="children" label="כמה ילדים?" options={childOptions} value={f.adults === null ? null : f.children} onChange={chooseChildren} />
+          )}
+          <div className="mt-5 flex items-center justify-between rounded-2xl bg-[color-mix(in_srgb,var(--accent)_12%,white)] px-5 py-3">
             <span>סה״כ מגיעים</span>
             <span className="font-display text-2xl text-[var(--primary)]" aria-live="polite" data-testid="total">
               {total}
             </span>
           </div>
           <p className="mt-2 text-center text-sm text-[var(--ink-soft)]" data-testid="limit-note">
-            {total >= limit ? `ההזמנה היא עבור עד ${limit} ${limit === 1 ? "אורח" : "אורחים"}` : `ההזמנה היא עבור עד ${limit} אורחים`}
+            ההזמנה היא עבור עד {limit} {limit === 1 ? "אורח" : "אורחים"}
             {!w.childrenInvited && " · האירוע מיועד למבוגרים בלבד"}
           </p>
-          {w.askDietary && (
-            <label className="mt-6 block">
-              <span className="mb-1.5 block font-semibold">העדפות תזונתיות (לא חובה)</span>
-              <input className="rsvp-input" maxLength={300} value={dietary} onChange={(e) => setDietary(e.target.value)} placeholder="צמחוני, טבעוני, ללא גלוטן…" data-testid="dietary" />
-            </label>
+
+          {!std && w.askDietary && (
+            <fieldset className="mt-8" data-field="diet" data-testid="diet-question">
+              <legend className="font-semibold">
+                {QUESTION_TEXT.diet}
+                <span className="mt-0.5 block text-sm font-normal text-[var(--ink-soft)]">{w.dietaryRequired ? "אפשר לבחור כמה" : "לא חובה · אפשר לבחור כמה"}</span>
+              </legend>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                {DIET_OPTIONS.map((o) => (
+                  <button
+                    key={o.value}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={f.diet.includes(o.value)}
+                    onClick={() => chooseDiet(o.value)}
+                    className="rsvp-choice rsvp-check px-3 py-3 text-center text-[0.95rem]"
+                    data-testid={`diet-${o.value}`}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+              {fieldErrors.diet && <FieldError id="diet" text={fieldErrors.diet} />}
+
+              {f.diet.includes("vegan") && total > 1 && (
+                <div data-field="veganMeals">
+                  <NumberChoice id="vegan-meals" label={QUESTION_TEXT.veganMeals} options={mealOptions} value={f.veganMeals} onChange={(n) => set({ veganMeals: n })} error={fieldErrors.veganMeals} />
+                </div>
+              )}
+              {f.diet.includes("vegetarian") && total > 1 && (
+                <div data-field="vegetarianMeals">
+                  <NumberChoice
+                    id="vegetarian-meals"
+                    label={QUESTION_TEXT.vegetarianMeals}
+                    options={mealOptions}
+                    value={f.vegetarianMeals}
+                    onChange={(n) => set({ vegetarianMeals: n })}
+                    error={fieldErrors.vegetarianMeals}
+                  />
+                </div>
+              )}
+              {f.diet.includes("allergy") && (
+                <label className="mt-5 block" data-field="allergy">
+                  <span className="mb-1.5 block font-semibold">
+                    {QUESTION_TEXT.allergy} <span className="text-red-700">*</span>
+                  </span>
+                  <input
+                    className="rsvp-input"
+                    maxLength={ALLERGY_MAX}
+                    value={f.allergy}
+                    onChange={(e) => set({ allergy: e.target.value })}
+                    required
+                    aria-required="true"
+                    aria-invalid={!!fieldErrors.allergy}
+                    aria-describedby={fieldErrors.allergy ? "allergy-error" : undefined}
+                    placeholder="למשל: בוטנים, שומשום"
+                    data-testid="allergy-details"
+                  />
+                  {fieldErrors.allergy && <FieldError id="allergy" text={fieldErrors.allergy} />}
+                </label>
+              )}
+            </fieldset>
+          )}
+
+          {!std && w.askTransport && (
+            <fieldset className="mt-8" data-field="transport" data-testid="transport-question">
+              <legend className="font-semibold">
+                {QUESTION_TEXT.transport}
+                {!w.transportRequired && <span className="ms-2 text-sm font-normal text-[var(--ink-soft)]">(לא חובה)</span>}
+              </legend>
+              <div role="radiogroup" aria-label={QUESTION_TEXT.transport} className="mt-3 grid grid-cols-2 gap-2">
+                {[
+                  { v: true, label: "כן", id: "yes" },
+                  { v: false, label: "לא", id: "no" },
+                ].map((o) => (
+                  <button
+                    key={o.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={f.transport === o.v}
+                    onClick={() => set({ transport: o.v })}
+                    className="rsvp-choice px-3 py-3 text-center font-semibold"
+                    data-testid={`transport-${o.id}`}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+              {fieldErrors.transport && <FieldError id="transport" text={fieldErrors.transport} />}
+              {f.transport === true && (
+                <label className="mt-5 block" data-field="pickup">
+                  <span className="mb-1.5 block font-semibold">
+                    {QUESTION_TEXT.pickup} <span className="text-red-700">*</span>
+                  </span>
+                  <input
+                    className="rsvp-input"
+                    maxLength={PICKUP_MAX}
+                    value={f.pickup}
+                    onChange={(e) => set({ pickup: e.target.value })}
+                    required
+                    aria-required="true"
+                    aria-invalid={!!fieldErrors.pickup}
+                    aria-describedby={fieldErrors.pickup ? "pickup-error" : undefined}
+                    placeholder="עיר / נקודת איסוף"
+                    data-testid="transport-pickup"
+                  />
+                  {fieldErrors.pickup && <FieldError id="pickup" text={fieldErrors.pickup} />}
+                </label>
+              )}
+            </fieldset>
           )}
         </div>
       )}
 
-      {status && w.askNotes && (
-        <label className="mt-5 block">
-          <span className="mb-1.5 block font-semibold">{status === "DECLINED" ? "רוצים להשאיר ברכה? (לא חובה)" : "הערות ובקשות מיוחדות (לא חובה)"}</span>
-          <textarea className="rsvp-input" rows={3} maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)} data-testid="message" />
+      {f.status && w.askNotes && (
+        <label className="mt-7 block">
+          <span className="mb-1.5 block font-semibold">{f.status === "DECLINED" ? "רוצים להשאיר ברכה? (לא חובה)" : "הערות ובקשות מיוחדות (לא חובה)"}</span>
+          <textarea className="rsvp-input" rows={3} maxLength={1000} value={f.message} onChange={(e) => set({ message: e.target.value })} data-testid="message" />
         </label>
       )}
 
@@ -546,7 +789,7 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
       )}
 
       <div className="mt-7 flex flex-col items-center gap-3">
-        <button type="submit" className="rsvp-btn rsvp-btn-primary w-full max-w-xs py-4 text-lg" disabled={!status || busy} data-testid="submit">
+        <button type="submit" className="rsvp-btn rsvp-btn-primary w-full max-w-xs py-4 text-lg" disabled={!f.status || busy} data-testid="submit">
           {busy ? "שולחים…" : answered ? "עדכון התשובה" : "שליחה"}
         </button>
         {answered && (
@@ -567,12 +810,22 @@ function AnswerSummary({ guest, std }: { guest: PublicGuest; std: boolean }) {
         ? `${std ? "מתכננים להגיע" : "מגיעים"}: ${people(guest.adults, guest.children ?? 0)} · סה״כ ${guest.adults + (guest.children ?? 0)}`
         : "מתכננים להגיע"
       : guest.status === "DECLINED"
-        ? "לא נוכל להגיע"
-        : "עדיין לא יודעים";
+        ? "לא מגיעים"
+        : "עדיין לא בטוחים";
+  const diet = guest.status === "CONFIRMED" && !std ? dietSummary(guest) : "";
   return (
     <div className="mt-4 space-y-1" data-testid="answer-summary">
       <p className="text-lg font-semibold">{label}</p>
-      {guest.status === "CONFIRMED" && guest.dietary && <p className="text-sm text-[var(--ink-soft)]">העדפות תזונתיות: {guest.dietary}</p>}
+      {diet && (
+        <p className="text-sm text-[var(--ink-soft)]" data-testid="summary-diet">
+          אוכל: {diet}
+        </p>
+      )}
+      {guest.status === "CONFIRMED" && !std && guest.needsTransport !== null && (
+        <p className="text-sm text-[var(--ink-soft)]" data-testid="summary-transport">
+          {guest.needsTransport ? `הסעה: כן, מ${guest.transportPickup}` : "הסעה: לא צריכים"}
+        </p>
+      )}
     </div>
   );
 }

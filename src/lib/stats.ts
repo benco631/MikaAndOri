@@ -23,6 +23,12 @@ export async function computeStats() {
       stdStatus: true,
       stdAdults: true,
       stdChildren: true,
+      dietChoices: true,
+      veganMeals: true,
+      vegetarianMeals: true,
+      allergyDetails: true,
+      needsTransport: true,
+      transportPickup: true,
     },
   });
   const failedMessages = await prisma.message.count({ where: { direction: "OUTBOUND", status: "FAILED" } });
@@ -83,13 +89,51 @@ export async function computeStats() {
       unsure: guests.filter((g) => g.stdStatus === "UNDECIDED").length,
       noAnswer: guests.filter((g) => g.stdStatus === "PENDING").length,
     },
+    /** Catering and transportation – confirmed (final) guests only. */
+    requirements: requirementStats(confirmed),
     website: {
       withLink: guests.filter((g) => g.rsvpToken).length,
       opened: guests.filter((g) => g.linkFirstOpenedAt).length,
       answeredOnline: guests.filter((g) => g.rsvpSource === "web").length,
-      dietaryRequests: confirmed.filter((g) => g.dietary).length,
+      dietaryRequests: confirmed.filter((g) => g.dietChoices.some((c) => c !== "none") || g.dietary).length,
       guestMessages: guests.filter((g) => g.guestMessage).length,
       lastSubmissionAt: guests.reduce<Date | null>((a, g) => (g.rsvpLastSubmittedAt && (!a || g.rsvpLastSubmittedAt > a) ? g.rsvpLastSubmittedAt : a), null),
     },
+  };
+}
+
+type ReqGuest = {
+  totalAttendees: number | null;
+  dietChoices: string[];
+  veganMeals: number | null;
+  vegetarianMeals: number | null;
+  allergyDetails: string | null;
+  needsTransport: boolean | null;
+  transportPickup: string | null;
+};
+
+export function requirementStats(confirmed: ReqGuest[]) {
+  const transport = confirmed.filter((g) => g.needsTransport === true);
+  const pickups = new Map<string, { location: string; guests: number; people: number }>();
+  for (const g of transport) {
+    const location = (g.transportPickup ?? "").trim() || "לא צוין";
+    const key = location.toLocaleLowerCase("he");
+    const row = pickups.get(key) ?? { location, guests: 0, people: 0 };
+    row.guests++;
+    row.people += g.totalAttendees ?? 0;
+    pickups.set(key, row);
+  }
+  return {
+    veganMeals: confirmed.reduce((a, g) => a + (g.dietChoices.includes("vegan") ? (g.veganMeals ?? 0) : 0), 0),
+    vegetarianMeals: confirmed.reduce((a, g) => a + (g.dietChoices.includes("vegetarian") ? (g.vegetarianMeals ?? 0) : 0), 0),
+    veganGuests: confirmed.filter((g) => g.dietChoices.includes("vegan")).length,
+    vegetarianGuests: confirmed.filter((g) => g.dietChoices.includes("vegetarian")).length,
+    allergyGuests: confirmed.filter((g) => g.dietChoices.includes("allergy")).length,
+    allergies: confirmed.filter((g) => g.dietChoices.includes("allergy") && g.allergyDetails).map((g) => g.allergyDetails as string),
+    noSpecialDiet: confirmed.filter((g) => g.dietChoices.includes("none")).length,
+    transportGuests: transport.length,
+    transportPeople: transport.reduce((a, g) => a + (g.totalAttendees ?? 0), 0),
+    noTransport: confirmed.filter((g) => g.needsTransport === false).length,
+    pickupLocations: [...pickups.values()].sort((a, b) => b.people - a.people || a.location.localeCompare(b.location, "he")),
   };
 }

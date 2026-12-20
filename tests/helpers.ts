@@ -24,6 +24,8 @@ export async function resetDb(opts: { flow?: "website" | "chatbot" } | unknown =
       rsvpDeadline: "2027-06-01",
       childrenInvited: true,
       guestFlow: flow,
+      // Most tests are not about the transportation question; tests/integration/rsvp-questions.test.ts enables it.
+      transportRequired: false,
     },
   });
   resetRateLimits();

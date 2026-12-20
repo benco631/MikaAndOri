@@ -6,6 +6,7 @@ import "dotenv/config";
 import { readFileSync } from "node:fs";
 import { prisma } from "../src/lib/db";
 import { importGuests, parseCsv } from "../src/lib/guests/import";
+import { WEDDING_DETAILS } from "../src/lib/wedding-details";
 
 async function main() {
   if (process.env.NODE_ENV === "production") throw new Error("Refusing to seed in production");
@@ -16,21 +17,10 @@ async function main() {
   });
   const s = await prisma.weddingSettings.findUniqueOrThrow({ where: { id: 1 } });
   if (!s.brideName && !s.groomName) {
-    const in60 = new Date(Date.now() + 60 * 86_400_000);
-    const deadline = new Date(in60.getTime() - 14 * 86_400_000);
+    // The real wedding details. Time, address and RSVP deadline are set in Settings – never invented.
     await prisma.weddingSettings.update({
       where: { id: 1 },
-      data: {
-        brideName: "נועה",
-        groomName: "איתי",
-        weddingDate: in60.toISOString().slice(0, 10),
-        weddingTime: "19:30",
-        venueName: "אולמי הדוגמה",
-        venueAddress: "רחוב הדמיון 12, עיר לדוגמה",
-        mapsLink: "https://waze.com/ul?q=example",
-        rsvpDeadline: deadline.toISOString().slice(0, 10),
-        customInviteMessage: "נשמח לחגוג איתכם!",
-      },
+      data: { ...WEDDING_DETAILS, customInviteMessage: "נשמח לחגוג איתכם!" },
     });
   }
   const report = await importGuests(parseCsv(readFileSync("samples/guests-sample.csv", "utf8")));

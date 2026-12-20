@@ -36,7 +36,13 @@ async function noHorizontalOverflow(page: Page) {
 }
 
 test.beforeAll(async () => {
-  await sql(`UPDATE "WeddingSettings" SET "guestFlow" = 'website', "rsvpPhase" = 'RSVP', "publicRsvpEnabled" = true, "brideName" = 'נועה', "rsvpDeadline" = '2027-06-01' WHERE id = 1`);
+  // The real wedding details, as applied by the migration (no time / address invented).
+  await sql(
+    `UPDATE "WeddingSettings" SET "guestFlow" = 'website', "rsvpPhase" = 'RSVP', "publicRsvpEnabled" = true,
+       "brideName" = 'מיקה', "groomName" = 'אורי', "weddingDate" = '2027-07-29', "weddingTime" = '', "venueName" = 'גן הפקאן',
+       "venueAddress" = '', "rsvpDeadline" = '2027-06-01', "askDietary" = true, "dietaryRequired" = false,
+       "askTransport" = true, "transportRequired" = true, "showCountdown" = true WHERE id = 1`,
+  );
   const guests: [string, string, string, number][] = [
     ["רותם אורחת", "+972541000001", T_DESKTOP, 4],
     ["עומר נייד", "+972541000002", T_MOBILE, 3],
@@ -51,6 +57,10 @@ test.beforeAll(async () => {
   }
 });
 
+async function sectionOrder(page: Page) {
+  return page.$$eval("[data-section]", (els) => els.map((e) => e.getAttribute("data-section")));
+}
+
 test.describe("guest website – desktop", () => {
   test("unknown and malformed links show a generic page", async ({ page }) => {
     for (const path of ["/rsvp/" + "f".repeat(64), "/rsvp/abc", "/rsvp/preview"]) {
@@ -61,51 +71,136 @@ test.describe("guest website – desktop", () => {
     }
   });
 
-  test("personal page: details, counters, submit and update", async ({ page }) => {
+  test("wedding details, section order and a live countdown", async ({ page }) => {
     const res = await page.goto(`/rsvp/${T_DESKTOP}`);
     expect(res?.headers()["x-robots-tag"]).toContain("noindex");
     expect(res?.headers()["referrer-policy"]).toBe("no-referrer");
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-    await expect(page.getByTestId("couple")).toContainText("נועה");
+    await expect(page.getByTestId("couple")).toContainText("מיקה");
+    await expect(page.getByTestId("couple")).toContainText("אורי");
+    await expect(page).toHaveTitle(/מיקה ואורי/);
+    await expect(page.getByTestId("wedding-date")).toContainText("29.7.2027");
+    await expect(page.getByTestId("wedding-time")).toHaveCount(0); // not set yet – nothing invented
+    await expect(page.getByTestId("venue-name")).toHaveText("גן הפקאן");
     await expect(page.getByTestId("greeting")).toContainText("רותם");
-    await expect(page.getByTestId("nav-waze")).toHaveAttribute("href", /waze\.com/);
-    await expect(page.getByTestId("nav-google")).toHaveAttribute("href", /google\./);
-    await expect(page.getByTestId("add-calendar")).toBeVisible();
     await expect(page.locator("body")).not.toContainText("541000001");
 
+    // 1 names+image · 2 date+countdown · 3 RSVP · 4 venue · 5 navigation · 6 calendar
+    expect(await sectionOrder(page)).toEqual(["hero", "date", "rsvp", "venue", "nav", "calendar"]);
+    await expect(page.getByTestId("nav-waze")).toHaveAttribute("href", /waze\.com.*%D7%92%D7%9F/); // searches "גן הפקאן"
+    await expect(page.getByTestId("nav-google")).toHaveAttribute("href", /google\./);
+    await expect(page.getByTestId("add-calendar")).toBeVisible();
+
+    // Countdown: matches the server-computed instant (29.7.2027 00:00 Asia/Jerusalem) and ticks every second.
+    const cd = page.getByTestId("countdown");
+    await expect(cd).toHaveAttribute("data-target", "2027-07-28T21:00:00.000Z");
+    const read = async () => {
+      const [d, h, m, s] = await Promise.all(["days", "hours", "minutes", "seconds"].map((k) => page.getByTestId(`countdown-${k}`).innerText()));
+      return { remaining: ((+d * 24 + +h) * 60 + +m) * 60 + +s, at: Date.now() };
+    };
+    await expect(page.getByTestId("countdown-seconds")).not.toHaveText("–");
+    const a = await read();
+    const expected = Math.ceil((Date.parse("2027-07-28T21:00:00.000Z") - a.at) / 1000);
+    expect(Math.abs(a.remaining - expected)).toBeLessThanOrEqual(2);
+    await page.waitForTimeout(2200);
+    const b = await read();
+    expect(a.remaining - b.remaining).toBeGreaterThanOrEqual(2);
+    expect(a.remaining - b.remaining).toBeLessThanOrEqual(3);
+    // After a refresh it continues from the right value
+    await page.reload();
+    await expect(page.getByTestId("countdown-seconds")).not.toHaveText("–");
+    const c = await read();
+    expect(Math.abs(c.remaining - Math.ceil((Date.parse("2027-07-28T21:00:00.000Z") - c.at) / 1000))).toBeLessThanOrEqual(2);
+  });
+
+  test("multiple-choice questionnaire with conditional mandatory fields, then update", async ({ page }) => {
+    await page.goto(`/rsvp/${T_DESKTOP}`);
     await page.getByTestId("choice-CONFIRMED").click();
-    await expect(page.getByTestId("adults-value")).toHaveText("1");
-    await page.getByTestId("adults-plus").click();
-    await page.getByTestId("children-plus").click();
-    await page.getByTestId("children-plus").click();
+    // Numeric options follow the invitation's capacity (4)
+    await expect(page.getByTestId("adults-options").getByRole("radio")).toHaveCount(4);
+    await page.getByTestId("adults-option-2").click();
+    await expect(page.getByTestId("children-options").getByRole("radio")).toHaveCount(3); // 0..2
+    await page.getByTestId("children-option-2").click();
     await expect(page.getByTestId("total")).toHaveText("4");
-    await expect(page.getByTestId("children-plus")).toBeDisabled(); // limit 4 reached
-    await expect(page.getByTestId("adults-plus")).toBeDisabled();
-    await page.getByTestId("children-minus").click();
-    await expect(page.getByTestId("total")).toHaveText("3");
-    await page.getByTestId("dietary").fill("צמחוני");
+    await page.getByTestId("adults-option-3").click(); // children shrink to stay within 4
+    await expect(page.getByTestId("children-option-1")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("total")).toHaveText("4");
+
+    // Diet: "none" is exclusive
+    await page.getByTestId("diet-vegan").click();
+    await page.getByTestId("diet-none").click();
+    await expect(page.getByTestId("diet-vegan")).toHaveAttribute("aria-checked", "false");
+    await page.getByTestId("diet-vegetarian").click();
+    await expect(page.getByTestId("diet-none")).toHaveAttribute("aria-checked", "false");
+    await page.getByTestId("vegetarian-meals-option-2").click();
+    // Allergy: details become mandatory
+    await expect(page.getByTestId("allergy-details")).toHaveCount(0);
+    await page.getByTestId("diet-allergy").click();
+    await expect(page.getByTestId("allergy-details")).toBeVisible();
+    // Transport: "yes" asks where from (mandatory)
+    await expect(page.getByTestId("transport-pickup")).toHaveCount(0);
+    await page.getByTestId("transport-yes").click();
+    await expect(page.getByTestId("transport-pickup")).toBeVisible();
+
+    let posted = 0;
+    page.on("request", (r) => r.method() === "POST" && r.url().includes("/api/rsvp/") && posted++);
+    await page.getByTestId("submit").click();
+    await expect(page.getByTestId("error-allergy")).toBeVisible();
+    await expect(page.getByTestId("error-pickup")).toBeVisible();
+    expect(posted).toBe(0); // blocked in the browser
+    await page.getByTestId("allergy-details").fill("בוטנים");
+    await page.getByTestId("submit").click();
+    await expect(page.getByTestId("error-pickup")).toBeVisible();
+    expect(posted).toBe(0);
+    await page.getByTestId("transport-pickup").fill("חיפה");
     await page.getByTestId("message").fill("מזל טוב!");
     await page.getByTestId("submit").click();
     await expect(page.getByTestId("confirmation")).toBeVisible();
-    await expect(page.getByTestId("answer-summary")).toContainText("3");
-    await noHorizontalOverflow(page);
+    await expect(page.getByTestId("answer-summary")).toContainText("סה״כ 4");
+    await expect(page.getByTestId("summary-diet")).toContainText("צמחוני (2 מנות)");
+    await expect(page.getByTestId("summary-diet")).toContainText("בוטנים");
+    await expect(page.getByTestId("summary-transport")).toContainText("חיפה");
+    let { rows } = await sql(
+      `SELECT "rsvpStatus", adults, children, "dietChoices", "vegetarianMeals", "allergyDetails", "needsTransport", "transportPickup" FROM "Guest" WHERE "rsvpToken" = $1`,
+      [T_DESKTOP],
+    );
+    expect(rows[0]).toMatchObject({ rsvpStatus: "CONFIRMED", adults: 3, children: 1, dietChoices: ["vegetarian", "allergy"], vegetarianMeals: 2, allergyDetails: "בוטנים", needsTransport: true, transportPickup: "חיפה" });
 
-    // Reload: the saved answer is shown; update it to "not coming".
+    // Reload: the saved answer is shown and pre-filled for editing
     await page.reload();
     await expect(page.getByTestId("confirmation")).toBeVisible();
     await page.getByTestId("edit-answer").click();
+    await expect(page.getByTestId("adults-option-3")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("diet-allergy")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("allergy-details")).toHaveValue("בוטנים");
+    await expect(page.getByTestId("transport-pickup")).toHaveValue("חיפה");
+    await page.getByTestId("transport-no").click();
+    await expect(page.getByTestId("transport-pickup")).toHaveCount(0);
+    await page.getByTestId("submit").click();
+    await expect(page.getByTestId("summary-transport")).toContainText("לא צריכים");
+    ({ rows } = await sql(`SELECT "needsTransport", "transportPickup", "rsvpSubmissionCount" FROM "Guest" WHERE "rsvpToken" = $1`, [T_DESKTOP]));
+    expect(rows[0]).toMatchObject({ needsTransport: false, transportPickup: null, rsvpSubmissionCount: 2 });
+  });
+
+  test("not attending hides attendee, diet and transport questions", async ({ page }) => {
+    await page.goto(`/rsvp/${T_DESKTOP}`);
+    await page.getByTestId("edit-answer").click();
+    await expect(page.getByTestId("attending-questions")).toBeVisible();
     await page.getByTestId("choice-DECLINED").click();
+    for (const id of ["attending-questions", "adults-options", "diet-question", "transport-question"]) await expect(page.getByTestId(id)).toHaveCount(0);
     await page.getByTestId("submit").click();
     await expect(page.getByTestId("confirmation")).toBeVisible();
-    const { rows } = await sql(`SELECT "rsvpStatus", adults, children, "rsvpSubmissionCount" FROM "Guest" WHERE "rsvpToken" = $1`, [T_DESKTOP]);
-    expect(rows[0]).toMatchObject({ rsvpStatus: "DECLINED", adults: 0, children: 0, rsvpSubmissionCount: 2 });
+    const { rows } = await sql(`SELECT "rsvpStatus", adults, "dietChoices", "needsTransport" FROM "Guest" WHERE "rsvpToken" = $1`, [T_DESKTOP]);
+    expect(rows[0]).toMatchObject({ rsvpStatus: "DECLINED", adults: 0, dietChoices: [], needsTransport: null });
   });
 
   test("calendar file downloads", async ({ request }) => {
     const res = await request.get(`/rsvp/${T_DESKTOP}/calendar`);
     expect(res.status()).toBe(200);
     expect(res.headers()["content-type"]).toContain("text/calendar");
-    expect(await res.text()).toContain("DTSTART:20270610T163000Z");
+    const ics = await res.text();
+    expect(ics).toContain("DTSTART;VALUE=DATE:20270729");
+    expect(ics).toContain("גן הפקאן");
   });
 });
 
@@ -113,18 +208,27 @@ test.describe("guest website – mobile", () => {
   const { defaultBrowserType: _ignored, ...iphone } = devices["iPhone 13"];
   test.use(iphone);
 
-  test("mobile layout, limits and an undecided answer", async ({ page }) => {
+  test("mobile RTL layout, order, limits and an undecided answer", async ({ page }) => {
     await page.goto(`/rsvp/${T_MOBILE}`);
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
     await expect(page.getByTestId("greeting")).toContainText("עומר");
+    expect(await sectionOrder(page)).toEqual(["hero", "date", "rsvp", "venue", "nav", "calendar"]);
+    await expect(page.getByTestId("countdown-seconds")).not.toHaveText("–");
     await noHorizontalOverflow(page);
     await page.getByTestId("choice-CONFIRMED").click();
-    await page.getByTestId("adults-plus").click();
-    await page.getByTestId("adults-plus").click();
+    await expect(page.getByTestId("adults-options").getByRole("radio")).toHaveCount(3);
+    await page.getByTestId("adults-option-3").click();
     await expect(page.getByTestId("total")).toHaveText("3");
-    await expect(page.getByTestId("adults-plus")).toBeDisabled();
+    await expect(page.getByTestId("children-options").getByRole("radio")).toHaveCount(1); // only 0 left
     await expect(page.getByTestId("limit-note")).toContainText("3");
+    // Tap targets are at least 44px
+    const box = await page.getByTestId("adults-option-1").boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    await page.getByTestId("diet-allergy").click();
+    await expect(page.getByTestId("allergy-details")).toBeVisible();
+    await noHorizontalOverflow(page);
     await page.getByTestId("choice-UNDECIDED").click();
-    await expect(page.getByTestId("adults-value")).toHaveCount(0);
+    await expect(page.getByTestId("adults-options")).toHaveCount(0);
     await page.getByTestId("submit").click();
     await expect(page.getByTestId("confirmation")).toBeVisible();
     await noHorizontalOverflow(page);
@@ -136,10 +240,15 @@ test.describe("guest website – mobile", () => {
     await page.goto(`/rsvp/${T_MOBILE}`);
     await page.getByTestId("edit-answer").click();
     await page.getByTestId("choice-CONFIRMED").click();
-    await page.getByTestId("adults-plus").click();
+    await page.getByTestId("adults-option-2").click();
+    await page.getByTestId("diet-vegan").click();
+    await page.getByTestId("vegan-meals-option-1").click();
+    await page.getByTestId("transport-yes").click();
+    await page.getByTestId("transport-pickup").fill("תל אביב");
     await page.getByTestId("submit").click();
     await expect(page.getByTestId("confirmation-title")).toBeVisible();
     await expect(page.getByTestId("answer-summary")).toContainText("2");
+    await noHorizontalOverflow(page);
   });
 });
 
@@ -189,6 +298,8 @@ test.describe("admin tools for the website", () => {
     await page.getByRole("link", { name: "עומר נייד", exact: true }).click();
     await expect(page.getByTestId("last-submitted")).toContainText("2 שליחות");
     await expect(page.getByTestId("responses")).toContainText("לא בטוח/ה");
+    await expect(page.getByTestId("guest-diet")).toContainText("טבעוני (1 מנה)");
+    await expect(page.getByTestId("guest-transport")).toContainText("תל אביב");
   });
 
   test("campaign: send a Save the Date to one guest (simulator) and see it in history", async ({ page }) => {
@@ -215,5 +326,51 @@ test.describe("admin tools for the website", () => {
     await expect(page.getByTestId("stat-answered-online")).toHaveText("2");
     await expect(page.getByTestId("stat-opened")).toHaveText("3"); // incl. the anonymous visit to the regenerated link
     await expect(page.getByTestId("std-stats")).toBeVisible();
+    await expect(page.getByTestId("stat-vegan-meals")).toHaveText("1");
+    await expect(page.getByTestId("stat-vegetarian-meals")).toHaveText("0"); // the desktop guest declined
+    await expect(page.getByTestId("stat-transport-guests")).toHaveText("1");
+    await expect(page.getByTestId("stat-transport-people")).toHaveText("2");
+    await expect(page.getByTestId("pickup-table")).toContainText("תל אביב");
+  });
+
+  test("guest list: requirement filter, badges and export columns", async ({ page }) => {
+    await login(page);
+    await page.goto("/guests?need=transport");
+    const table = page.getByTestId("guest-table");
+    await expect(table).toContainText("עומר נייד");
+    await expect(table).not.toContainText("רותם אורחת");
+    await expect(table.getByTestId("requirements")).toContainText("תל אביב");
+    await page.getByTestId("filter-need").selectOption("vegan");
+    await expect(table).toContainText("עומר נייד");
+    await page.getByTestId("filter-need").selectOption("allergy");
+    await expect(table).not.toContainText("עומר נייד");
+    const csv = await (await page.request.get("/api/guests/export?format=csv")).text();
+    for (const h of ["מנות טבעוניות", "מנות צמחוניות", "אלרגיה למזון", "פירוט אלרגיה", "צריכים הסעה", "נקודת איסוף"]) expect(csv).toContain(h);
+    expect(csv).toContain("תל אביב");
+    const [xlsx] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "⬇️ Excel" }).click()]);
+    expect(xlsx.suggestedFilename()).toMatch(/\.xlsx$/);
+  });
+
+  test("settings: choose which questions are shown and whether they are mandatory", async ({ page }) => {
+    await login(page);
+    await page.goto("/settings");
+    await expect(page.getByTestId("question-settings")).toBeVisible();
+    await page.getByTestId("dietary-required").check();
+    await page.getByTestId("ask-transport").uncheck();
+    await expect(page.getByTestId("transport-required")).toBeDisabled();
+    await page.getByTestId("settings-save").click();
+    await expect(page.getByText("ההגדרות נשמרו")).toBeVisible();
+    const { rows } = await sql(`SELECT "dietaryRequired", "askTransport" FROM "WeddingSettings" WHERE id = 1`);
+    expect(rows[0]).toMatchObject({ dietaryRequired: true, askTransport: false });
+
+    await page.goto("/rsvp/preview");
+    await page.getByTestId("choice-CONFIRMED").click();
+    await expect(page.getByTestId("transport-question")).toHaveCount(0);
+    await page.getByTestId("submit").click();
+    await expect(page.getByTestId("error-diet")).toBeVisible();
+    await page.getByTestId("diet-none").click();
+    await page.getByTestId("submit").click();
+    await expect(page.getByTestId("confirmation")).toBeVisible();
+    await sql(`UPDATE "WeddingSettings" SET "dietaryRequired" = false, "askTransport" = true WHERE id = 1`);
   });
 });

@@ -80,17 +80,17 @@ describe("personal links", () => {
 describe("submitting an RSVP", () => {
   it("confirm, then update, then decline – the guest row holds the latest, history keeps all", async () => {
     const g = await guestWithLink({ maxGuests: 4 });
-    const r1 = await submitRsvp(g.rsvpToken, { status: "CONFIRMED", adults: 2, children: 1, dietary: "צמחוני", message: "מזל טוב!", submissionId: sid() });
+    const r1 = await submitRsvp(g.rsvpToken, { status: "CONFIRMED", adults: 2, children: 1, dietChoices: ["vegetarian"], vegetarianMeals: 2, needsTransport: true, transportPickup: "חיפה", message: "מזל טוב!", submissionId: sid() });
     expect(r1.duplicate).toBe(false);
-    expect(r1.view.guest).toMatchObject({ status: "CONFIRMED", adults: 2, children: 1, dietary: "צמחוני" });
+    expect(r1.view.guest).toMatchObject({ status: "CONFIRMED", adults: 2, children: 1, dietChoices: ["vegetarian"], vegetarianMeals: 2, needsTransport: true, transportPickup: "חיפה" });
     let row = await prisma.guest.findUniqueOrThrow({ where: { id: g.id } });
-    expect(row).toMatchObject({ rsvpStatus: "CONFIRMED", adults: 2, children: 1, totalAttendees: 3, rsvpSource: "web", rsvpSubmissionCount: 1, dietary: "צמחוני", guestMessage: "מזל טוב!" });
+    expect(row).toMatchObject({ rsvpStatus: "CONFIRMED", adults: 2, children: 1, totalAttendees: 3, rsvpSource: "web", rsvpSubmissionCount: 1, dietChoices: ["vegetarian"], vegetarianMeals: 2, needsTransport: true, transportPickup: "חיפה", guestMessage: "מזל טוב!" });
     const first = row.rsvpFirstSubmittedAt;
 
     await submitRsvp(g.rsvpToken, { status: "CONFIRMED", adults: 3, children: 1, submissionId: sid() });
     await submitRsvp(g.rsvpToken, { status: "DECLINED", adults: 3, children: 1, submissionId: sid() });
     row = await prisma.guest.findUniqueOrThrow({ where: { id: g.id } });
-    expect(row).toMatchObject({ rsvpStatus: "DECLINED", adults: 0, children: 0, totalAttendees: 0, rsvpSubmissionCount: 3, dietary: null });
+    expect(row).toMatchObject({ rsvpStatus: "DECLINED", adults: 0, children: 0, totalAttendees: 0, rsvpSubmissionCount: 3, dietChoices: [], vegetarianMeals: null, needsTransport: null, transportPickup: null });
     expect(row.rsvpFirstSubmittedAt).toEqual(first);
     expect(row.rsvpLastSubmittedAt!.getTime()).toBeGreaterThanOrEqual(first!.getTime());
     const history = await prisma.rsvpResponse.findMany({ where: { guestId: g.id }, orderBy: { createdAt: "asc" } });
@@ -129,8 +129,8 @@ describe("submitting an RSVP", () => {
   it("optional fields are ignored when the admin turned them off", async () => {
     await setSettings({ askDietary: false, askNotes: false });
     const g = await guestWithLink();
-    await submitRsvp(g.rsvpToken, { status: "CONFIRMED", adults: 1, dietary: "טבעוני", message: "היי" });
-    expect(await prisma.guest.findUniqueOrThrow({ where: { id: g.id } })).toMatchObject({ dietary: null, guestMessage: null });
+    await submitRsvp(g.rsvpToken, { status: "CONFIRMED", adults: 1, dietChoices: ["vegan"], veganMeals: 1, message: "היי" });
+    expect(await prisma.guest.findUniqueOrThrow({ where: { id: g.id } })).toMatchObject({ dietChoices: [], veganMeals: null, guestMessage: null });
   });
 
   it("a re-sent form (same submissionId) is stored once, even when the two requests race", async () => {
@@ -202,7 +202,7 @@ describe("statistics", () => {
     const b = await guestWithLink({ phone: "+972502222222" });
     await guestWithLink({ phone: "+972503333333" });
     await prisma.guest.update({ where: { id: a.id }, data: { linkFirstOpenedAt: new Date() } });
-    await submitRsvp(a.rsvpToken, { status: "CONFIRMED", adults: 2, children: 2, dietary: "ללא גלוטן", message: "מתרגשים" });
+    await submitRsvp(a.rsvpToken, { status: "CONFIRMED", adults: 2, children: 2, dietChoices: ["allergy"], allergyDetails: "גלוטן", message: "מתרגשים" });
     await submitRsvp(b.rsvpToken, { status: "DECLINED" });
     await revokeLink(b.id);
     const s = await computeStats();
@@ -441,7 +441,7 @@ describe("guests writing on WhatsApp (website flow, no AI)", () => {
 describe("backup and restore", () => {
   it("round-trips all data; refuses to overwrite unless asked; never resends queued messages", async () => {
     const g = await guestWithLink({ notes: "הערה" });
-    await submitRsvp(g.rsvpToken, { status: "CONFIRMED", adults: 2, dietary: "צמחוני" });
+    await submitRsvp(g.rsvpToken, { status: "CONFIRMED", adults: 2, dietChoices: ["vegetarian"], vegetarianMeals: 2 });
     await sendCampaign("INVITATION", [g.id]); // stays QUEUED – not flushed
     const backup = decodeBackup(encodeBackup(await createBackup({ includeUploads: false })));
     expect(backup.counts).toMatchObject({ guests: 1, rsvpResponses: 1, campaigns: 1, messages: 1 });
@@ -451,7 +451,7 @@ describe("backup and restore", () => {
     await prisma.guest.update({ where: { id: g.id }, data: { fullName: "שונה" } });
     await restoreBackup(backup, { replace: true });
     const row = await prisma.guest.findUniqueOrThrow({ where: { id: g.id } });
-    expect(row).toMatchObject({ fullName: g.fullName, rsvpToken: g.rsvpToken, rsvpStatus: "CONFIRMED", dietary: "צמחוני", inviteStatus: "NOT_SENT" });
+    expect(row).toMatchObject({ fullName: g.fullName, rsvpToken: g.rsvpToken, rsvpStatus: "CONFIRMED", dietChoices: ["vegetarian"], vegetarianMeals: 2, inviteStatus: "NOT_SENT" });
     expect(await prisma.rsvpResponse.count()).toBe(1);
     expect((await prisma.message.findFirstOrThrow()).status).toBe("SKIPPED");
     await flushAll();

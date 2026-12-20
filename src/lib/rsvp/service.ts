@@ -15,6 +15,7 @@ import { firstName } from "../conversation/context";
 import { initialState } from "../conversation/types";
 import { people } from "../conversation/messages";
 import { isWellFormedToken } from "./links";
+import { ALLERGY_MAX, EMPTY_EXTRAS, ExtrasError, PICKUP_MAX, validateExtras, type Extras } from "./questions";
 import { buildIcs, googleCalendarUrl, navigationLinks, rsvpDeadlinePassed, weddingIsOver, weddingStart } from "./time";
 
 /** Upper bound when the guest has no individual limit. */
@@ -35,8 +36,15 @@ export const RsvpInputSchema = z.object({
   status: z.enum(["CONFIRMED", "DECLINED", "UNDECIDED"]),
   adults: z.number().int().min(0).max(99).optional().nullable(),
   children: z.number().int().min(0).max(99).optional().nullable(),
+  /** Legacy free-text dietary note from older clients – accepted, no longer stored. */
   dietary: clean(300),
   message: clean(1000),
+  dietChoices: z.array(z.string().max(20)).max(4).optional().nullable(),
+  veganMeals: z.number().int().min(0).max(99).optional().nullable(),
+  vegetarianMeals: z.number().int().min(0).max(99).optional().nullable(),
+  allergyDetails: clean(ALLERGY_MAX),
+  needsTransport: z.boolean().optional().nullable(),
+  transportPickup: clean(PICKUP_MAX),
   submissionId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/).optional(),
 });
 export type RsvpInput = z.infer<typeof RsvpInputSchema>;
@@ -104,10 +112,9 @@ export type PublicGuest = {
   status: "PENDING" | "CONFIRMED" | "DECLINED" | "UNDECIDED";
   adults: number | null;
   children: number | null;
-  dietary: string;
   message: string;
   lastSubmittedAt: string | null;
-};
+} & Extras;
 
 export function publicGuest(g: Guest, phase: Phase): PublicGuest {
   const std = phase === "SAVE_THE_DATE";
@@ -118,8 +125,13 @@ export function publicGuest(g: Guest, phase: Phase): PublicGuest {
     status: std ? g.stdStatus : g.rsvpStatus,
     adults: std ? g.stdAdults : g.adults,
     children: std ? g.stdChildren : g.children,
-    dietary: g.dietary ?? "",
     message: g.guestMessage ?? "",
+    dietChoices: (g.dietChoices ?? []) as Extras["dietChoices"],
+    veganMeals: g.veganMeals ?? null,
+    vegetarianMeals: g.vegetarianMeals ?? null,
+    allergyDetails: g.allergyDetails ?? null,
+    needsTransport: g.needsTransport ?? null,
+    transportPickup: g.transportPickup ?? null,
     lastSubmittedAt: (std ? g.stdRespondedAt : g.rsvpLastSubmittedAt)?.toISOString() ?? null,
   };
 }
@@ -152,6 +164,9 @@ export function publicView(g: Guest, s: Settings, now = new Date()) {
       footer: s.websiteFooter,
       showCountdown: s.showCountdown,
       askDietary: s.askDietary,
+      dietaryRequired: s.dietaryRequired,
+      askTransport: s.askTransport,
+      transportRequired: s.transportRequired,
       askNotes: s.askNotes,
       nav: navigationLinks(s),
       googleCalendar: googleCalendarUrl(s),
@@ -193,8 +208,22 @@ export async function submitRsvp(token: string, raw: unknown, now = new Date()):
       if (closed === "deadline") throw new RsvpError(403, "המועד האחרון לאישור הגעה עבר. לשינויים פנו לזוג.", "deadline");
 
       const { adults, children } = validateCounts(input, guest, s, phase);
-      const dietary = s.askDietary && input.status !== "DECLINED" ? input.dietary || null : null;
       const message = s.askNotes ? input.message || null : null;
+      // Dietary / transport questions belong to a confirmed final answer only. Not attending (or not
+      // sure) clears them; questions the admin turned off keep whatever was stored before.
+      let extras: Partial<Extras> = {};
+      if (phase === "RSVP") {
+        if (input.status === "CONFIRMED") {
+          const v = validateExtras(input, s, (adults ?? 0) + (children ?? 0));
+          extras = { ...(v.diet ?? {}), ...(v.transport ?? {}) };
+        } else {
+          const { dietChoices, veganMeals, vegetarianMeals, allergyDetails, needsTransport, transportPickup } = EMPTY_EXTRAS;
+          extras = {
+            ...(s.askDietary ? { dietChoices, veganMeals, vegetarianMeals, allergyDetails } : {}),
+            ...(s.askTransport ? { needsTransport, transportPickup } : {}),
+          };
+        }
+      }
 
       await tx.rsvpResponse.create({
         data: {
@@ -203,8 +232,8 @@ export async function submitRsvp(token: string, raw: unknown, now = new Date()):
           status: input.status,
           adults,
           children,
-          dietary,
           message,
+          ...extras,
           source: "web",
           submissionId: input.submissionId ?? null,
         },
@@ -213,8 +242,10 @@ export async function submitRsvp(token: string, raw: unknown, now = new Date()):
       const common: Prisma.GuestUpdateInput = {
         lastResponseAt: now,
         lastResponseText: summaryText(input.status, adults, children, phase),
-        ...(s.askDietary ? { dietary } : {}),
         ...(s.askNotes ? { guestMessage: message } : {}),
+        ...extras,
+        // A new website answer replaces the old free-text dietary note.
+        ...(phase === "RSVP" && s.askDietary ? { dietary: null } : {}),
       };
       const data: Prisma.GuestUpdateInput =
         phase === "SAVE_THE_DATE"
@@ -257,6 +288,8 @@ export async function submitRsvp(token: string, raw: unknown, now = new Date()):
       const g = await prisma.guest.findUnique({ where: { rsvpToken: token } });
       if (!g) throw new RsvpError(404, "הקישור אינו תקף", "invalid_link");
       result = { guest: g, duplicate: true };
+    } else if (err instanceof ExtrasError) {
+      throw new RsvpError(400, err.message, err.code);
     } else throw err;
   }
   return { view: publicView(result.guest, s, now), duplicate: result.duplicate };
