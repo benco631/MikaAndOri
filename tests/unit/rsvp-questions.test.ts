@@ -8,7 +8,7 @@ import { coupleNames, formatHebrewDate, type Settings } from "@/lib/settings";
 import { WEDDING_DETAILS, WEDDING_DISPLAY_NAME } from "@/lib/wedding-details";
 import { buildLinkPayload } from "@/lib/invitations";
 import { requirementStats } from "@/lib/stats";
-import { dietSummary, extrasErrors, toggleDiet, validateExtras, ExtrasError, type QuestionConfig } from "@/lib/rsvp/questions";
+import { dietSummary, extrasErrors, fitMeals, mealMax, partyBounds, toggleDiet, validateExtras, DIET_LABEL, ExtrasError, type QuestionConfig } from "@/lib/rsvp/questions";
 
 const SEC = 1000;
 const MIN = 60 * SEC;
@@ -148,7 +148,7 @@ describe("questionnaire rules", () => {
     expect(code(() => validateExtras({ dietChoices: ["allergy"], needsTransport: false }, cfg, 2))).toBe("allergy_required@allergy");
     expect(code(() => validateExtras({ dietChoices: ["allergy"], allergyDetails: "   ", needsTransport: false }, cfg, 2))).toBe("allergy_required@allergy");
     const ok = validateExtras({ dietChoices: ["allergy"], allergyDetails: "  בוטנים\n ושומשום ", needsTransport: false }, cfg, 2);
-    expect(ok.diet).toEqual({ dietChoices: ["allergy"], veganMeals: null, vegetarianMeals: null, allergyDetails: "בוטנים ושומשום" });
+    expect(ok.diet).toEqual({ dietChoices: ["allergy"], veganMeals: null, vegetarianMeals: null, kidsMeals: null, allergyDetails: "בוטנים ושומשום" });
   });
 
   it("vegan / vegetarian meal counts between 1 and the party size", () => {
@@ -156,11 +156,35 @@ describe("questionnaire rules", () => {
     expect(code(() => validateExtras({ dietChoices: ["vegan"], veganMeals: 4, needsTransport: false }, cfg, 3))).toBe("veganMeals_invalid@veganMeals");
     expect(code(() => validateExtras({ dietChoices: ["vegan", "vegetarian"], veganMeals: 2, vegetarianMeals: 2, needsTransport: false }, cfg, 3))).toBe("meals_over_total@vegetarianMeals");
     const ok = validateExtras({ dietChoices: ["vegetarian", "vegan"], veganMeals: 1, vegetarianMeals: 2, allergyDetails: "ignored", needsTransport: false }, cfg, 3);
-    expect(ok.diet).toEqual({ dietChoices: ["vegan", "vegetarian"], veganMeals: 1, vegetarianMeals: 2, allergyDetails: null });
+    expect(ok.diet).toEqual({ dietChoices: ["vegan", "vegetarian"], veganMeals: 1, vegetarianMeals: 2, kidsMeals: null, allergyDetails: null });
+  });
+
+  it("children's meals: 1 up to the number of children, and only when children come", () => {
+    // party of 4: 3 adults + 1 child
+    expect(code(() => validateExtras({ dietChoices: ["kids"], kidsMeals: 1, needsTransport: false }, cfg, 3, 0))).toBe("kidsMeals_no_children@kidsMeals");
+    expect(code(() => validateExtras({ dietChoices: ["kids"], needsTransport: false }, cfg, 4, 1))).toBe("kidsMeals_invalid@kidsMeals");
+    expect(code(() => validateExtras({ dietChoices: ["kids"], kidsMeals: 2, needsTransport: false }, cfg, 4, 1))).toBe("kidsMeals_invalid@kidsMeals");
+    const ok = validateExtras({ dietChoices: ["kids", "vegan"], kidsMeals: 1, veganMeals: 3, needsTransport: false }, cfg, 4, 1);
+    expect(ok.diet).toEqual({ dietChoices: ["vegan", "kids"], veganMeals: 3, vegetarianMeals: null, kidsMeals: 1, allergyDetails: null });
+    // All special meals together never exceed the party
+    expect(code(() => validateExtras({ dietChoices: ["vegan", "vegetarian", "kids"], veganMeals: 2, vegetarianMeals: 1, kidsMeals: 2, needsTransport: false }, cfg, 4, 2))).toBe("meals_over_total@kidsMeals");
+    expect(DIET_LABEL.kids).toBe("מנת ילדים (גילאי 3–10)");
+  });
+
+  it("counter limits: adults 1–10, children 0–10, within the invitation; meals within the party", () => {
+    expect(partyBounds(20, 1, 0)).toEqual({ maxAdults: 10, maxChildren: 10 });
+    expect(partyBounds(4, 2, 1)).toEqual({ maxAdults: 3, maxChildren: 2 });
+    expect(partyBounds(1, 1, 0)).toEqual({ maxAdults: 1, maxChildren: 0 });
+    expect(mealMax("veganMeals", { vegetarianMeals: 1 }, 4, 0)).toBe(3);
+    expect(mealMax("kidsMeals", { veganMeals: 1 }, 5, 2)).toBe(2);
+    expect(mealMax("kidsMeals", { veganMeals: 4 }, 5, 2)).toBe(1); // never below 1 while selected
+    // A smaller party shrinks the counters, children's meals first
+    expect(fitMeals({ veganMeals: 3, vegetarianMeals: 2, kidsMeals: 2 }, 4, 1)).toEqual({ veganMeals: 3, vegetarianMeals: 1, kidsMeals: 1 });
+    expect(fitMeals({ veganMeals: 1, vegetarianMeals: null, kidsMeals: null }, 1, 0)).toEqual({ veganMeals: 1, vegetarianMeals: null, kidsMeals: null });
   });
 
   it("dietary question can be optional or mandatory", () => {
-    expect(validateExtras({ needsTransport: false }, cfg, 2).diet).toEqual({ dietChoices: [], veganMeals: null, vegetarianMeals: null, allergyDetails: null });
+    expect(validateExtras({ needsTransport: false }, cfg, 2).diet).toEqual({ dietChoices: [], veganMeals: null, vegetarianMeals: null, kidsMeals: null, allergyDetails: null });
     expect(code(() => validateExtras({ needsTransport: false }, { ...cfg, dietaryRequired: true }, 2))).toBe("diet_required@diet");
     expect(validateExtras({ dietChoices: ["none"], needsTransport: false }, { ...cfg, dietaryRequired: true }, 2).diet?.dietChoices).toEqual(["none"]);
   });
@@ -190,6 +214,7 @@ describe("questionnaire rules", () => {
   it("summaries", () => {
     expect(dietSummary({ dietChoices: ["vegan", "allergy"], veganMeals: 2, vegetarianMeals: null, allergyDetails: "בוטנים" })).toBe("טבעוני (2 מנות) · אלרגיה: בוטנים");
     expect(dietSummary({ dietChoices: ["none"], veganMeals: null, vegetarianMeals: null, allergyDetails: null })).toBe("ללא דרישות מיוחדות");
+    expect(dietSummary({ dietChoices: ["vegetarian", "kids"], veganMeals: null, vegetarianMeals: 1, kidsMeals: 2, allergyDetails: null })).toBe("צמחוני (1 מנה) · מנות ילדים (2 מנות)");
   });
 });
 
@@ -212,8 +237,9 @@ describe("catering and transport statistics", () => {
       g({ dietChoices: ["none"], needsTransport: false }),
       // stale meal count without the option selected is ignored
       g({ dietChoices: [], veganMeals: 5 }),
+      g({ dietChoices: ["kids"], kidsMeals: 2, totalAttendees: 4 }),
     ]);
-    expect(r).toMatchObject({ veganMeals: 3, vegetarianMeals: 1, veganGuests: 2, vegetarianGuests: 1, allergyGuests: 1, allergies: ["בוטנים"], transportGuests: 3, transportPeople: 6, noTransport: 1, noSpecialDiet: 1 });
+    expect(r).toMatchObject({ veganMeals: 3, vegetarianMeals: 1, kidsMeals: 2, kidsMealGuests: 1, veganGuests: 2, vegetarianGuests: 1, allergyGuests: 1, allergies: ["בוטנים"], transportGuests: 3, transportPeople: 6, noTransport: 1, noSpecialDiet: 1 });
     expect(r.pickupLocations).toEqual([
       { location: "חיפה", guests: 2, people: 5 },
       { location: "תל אביב", guests: 1, people: 1 },

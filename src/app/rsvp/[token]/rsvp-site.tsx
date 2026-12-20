@@ -14,8 +14,10 @@ import {
   MapPin,
   Menu,
   MessageSquareText,
+  Minus,
   Navigation,
   PenLine,
+  Plus,
   Sparkles,
   Users,
   UtensilsCrossed,
@@ -27,13 +29,19 @@ import { countdownParts, msToNextTick } from "@/lib/rsvp/countdown";
 import {
   ALLERGY_MAX,
   DIET_OPTIONS,
+  MEALS,
+  MIN_ADULTS,
   PICKUP_MAX,
   QUESTION_TEXT,
   dietSummary,
+  fitMeals,
+  mealMax,
+  partyBounds,
   toggleDiet,
   extrasErrors,
   type DietChoice,
   type ExtrasField,
+  type MealField,
 } from "@/lib/rsvp/questions";
 import { LavenderSprig, LeafDivider, OliveBranch } from "./botanical";
 import { Gallery, Picture } from "./gallery";
@@ -56,8 +64,6 @@ function newSubmissionId(): string {
   c?.getRandomValues?.(bytes);
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("") || String(Date.now()) + Math.random().toString(16).slice(2);
 }
-
-const range = (from: number, to: number) => (to < from ? [] : Array.from({ length: to - from + 1 }, (_, i) => from + i));
 
 const CHOICES: Record<"RSVP" | "SAVE_THE_DATE", { value: Status; title: string }[]> = {
   RSVP: [
@@ -190,32 +196,103 @@ function Countdown({ startsAt }: { startsAt: string }) {
   );
 }
 
-/** Predefined numeric options as large tap targets (radio group). */
-function NumberChoice({ id, label, hint, icon, options, value, onChange, error, className = "" }: { id: string; label: string; hint?: string; icon?: keyof typeof ICONS; options: number[]; value: number | null; onChange: (v: number) => void; error?: string; className?: string }) {
+/**
+ * A quantity counter: minus · value · plus. The buttons switch off at the limits; the value is a
+ * spinbutton, so arrow keys, Home and End work too. Laid out left-to-right like a number line.
+ */
+function Stepper({
+  id,
+  label,
+  noun,
+  hint,
+  icon,
+  value,
+  min,
+  max,
+  onChange,
+  error,
+  compact = false,
+}: {
+  id: string;
+  label: string;
+  /** Short name for the buttons' labels ("מבוגרים"). */
+  noun: string;
+  hint?: string;
+  icon?: keyof typeof ICONS;
+  value: number;
+  min: number;
+  max: number;
+  onChange: (v: number) => void;
+  error?: string;
+  compact?: boolean;
+}) {
+  const go = (v: number) => {
+    const next = Math.min(max, Math.max(min, v));
+    if (next !== value) onChange(next);
+  };
+  const onKey = (e: React.KeyboardEvent) => {
+    const step: Record<string, number> = { ArrowUp: value + 1, ArrowRight: value + 1, ArrowDown: value - 1, ArrowLeft: value - 1, Home: min, End: max };
+    if (e.key in step) {
+      e.preventDefault();
+      go(step[e.key]);
+    }
+  };
   return (
-    <fieldset className={className}>
-      <legend className="rsvp-field-label" id={`${id}-label`}>
+    <div className={`rsvp-stepper-row ${compact ? "is-compact" : ""}`} data-testid={`${id}-stepper`}>
+      <span id={`${id}-label`} className={compact ? "rsvp-stepper-label font-semibold" : "rsvp-field-label rsvp-stepper-label"}>
         {icon && <Icon name={icon} size={20} className="text-[var(--olive-stem)]" />}
-        {label}
-        {hint && <span className="ms-2 text-sm font-normal text-[var(--ink-soft)]">{hint}</span>}
-      </legend>
-      <div role="radiogroup" aria-labelledby={`${id}-label`} className="mt-3 flex flex-wrap gap-2" data-testid={`${id}-options`}>
-        {options.map((n) => (
-          <button
-            key={n}
-            type="button"
-            role="radio"
-            aria-checked={value === n}
-            onClick={() => onChange(n)}
-            className="rsvp-choice rsvp-num"
-            data-testid={`${id}-option-${n}`}
-          >
-            {n}
-          </button>
-        ))}
+        <span>
+          {label}
+          {hint && <span className="block text-sm font-normal text-[var(--ink-soft)]">{hint}</span>}
+        </span>
+      </span>
+      <div className="rsvp-stepper" dir="ltr" role="group" aria-labelledby={`${id}-label`}>
+        <button type="button" className="rsvp-step-btn" onClick={() => go(value - 1)} disabled={value <= min} aria-label={`פחות ${noun}`} data-testid={`${id}-minus`}>
+          <Minus size={20} strokeWidth={1.75} aria-hidden focusable={false} />
+        </button>
+        <span
+          role="spinbutton"
+          tabIndex={0}
+          aria-labelledby={`${id}-label`}
+          aria-valuenow={value}
+          aria-valuemin={min}
+          aria-valuemax={max}
+          aria-invalid={!!error || undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          onKeyDown={onKey}
+          className="rsvp-step-value"
+          data-testid={`${id}-value`}
+        >
+          {value}
+        </span>
+        <button type="button" className="rsvp-step-btn" onClick={() => go(value + 1)} disabled={value >= max} aria-label={`עוד ${noun}`} data-testid={`${id}-plus`}>
+          <Plus size={20} strokeWidth={1.75} aria-hidden focusable={false} />
+        </button>
       </div>
-      {error && <FieldError id={id} text={error} />}
-    </fieldset>
+      {error && (
+        <div className="basis-full">
+          <FieldError id={id} text={error} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Hebrew text with number ranges ("3–10") kept in reading order inside right-to-left lines. */
+function BidiLabel({ text }: { text: string }) {
+  return (
+    <>
+      {/* A non-breaking space keeps "גילאי 3–10" on one line */}
+      {text.replace(/ (\d+–\d+)/g, " $1").split(/(\d+–\d+)/).map((part, i) =>
+        i % 2 ? (
+          <bdi key={i} dir="ltr" className="whitespace-nowrap">
+            {part}
+          </bdi>
+        ) : (
+          part
+        ),
+      )}
+    </>
   );
 }
 
@@ -555,6 +632,7 @@ type FormState = {
   diet: DietChoice[];
   veganMeals: number | null;
   vegetarianMeals: number | null;
+  kidsMeals: number | null;
   allergy: string;
   transport: boolean | null;
   pickup: string;
@@ -569,6 +647,7 @@ function fromGuest(g: PublicGuest): FormState {
     diet: g.dietChoices,
     veganMeals: g.veganMeals,
     vegetarianMeals: g.vegetarianMeals,
+    kidsMeals: g.kidsMeals,
     allergy: g.allergyDetails ?? "",
     transport: g.needsTransport,
     pickup: g.transportPickup ?? "",
@@ -601,7 +680,10 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
   const attending = f.status === "CONFIRMED";
   const finalAnswer = attending && !std;
   const cfg = { askDietary: w.askDietary, dietaryRequired: w.dietaryRequired, askTransport: w.askTransport, transportRequired: w.transportRequired };
-  const mealOptions = range(1, Math.max(1, total));
+  const childrenAllowed = w.childrenInvited && limit > 1;
+  const bounds = partyBounds(limit, f.adults ?? MIN_ADULTS, kids);
+  const mealCounts = { veganMeals: f.veganMeals, vegetarianMeals: f.vegetarianMeals, kidsMeals: f.kidsMeals };
+  const specialMeals = MEALS.reduce((a, m) => a + (f.diet.includes(m.choice) ? (f[m.field] ?? 0) : 0), 0);
 
   const closedText = useMemo(() => {
     if (view.closed === "disabled") return "אישורי ההגעה סגורים כרגע.";
@@ -610,36 +692,26 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
     return "";
   }, [view.closed]);
 
-  function chooseAdults(n: number) {
-    // Keep the party within the invitation's capacity.
-    const children = Math.min(f.children, Math.max(0, limit - n));
-    const t = n + (w.childrenInvited ? children : 0);
-    set({
-      adults: n,
-      children,
-      veganMeals: f.veganMeals && f.veganMeals > t ? t : f.veganMeals,
-      vegetarianMeals: f.vegetarianMeals && f.vegetarianMeals > t ? t : f.vegetarianMeals,
-    });
-  }
-  function chooseChildren(n: number) {
-    const t = (f.adults ?? 0) + n;
-    set({ children: n, veganMeals: f.veganMeals && f.veganMeals > t ? t : f.veganMeals, vegetarianMeals: f.vegetarianMeals && f.vegetarianMeals > t ? t : f.vegetarianMeals });
+  /** Change the party; the meal counters shrink with it so they never exceed the people coming. */
+  function setParty(adults: number, children: number) {
+    const c = w.childrenInvited ? children : 0;
+    // No children coming: no children's meals.
+    const diet = c === 0 ? f.diet.filter((d) => d !== "kids") : f.diet;
+    const counts = fitMeals({ veganMeals: f.veganMeals, vegetarianMeals: f.vegetarianMeals, kidsMeals: diet.includes("kids") ? f.kidsMeals : null }, adults + c, c);
+    set({ adults, children, diet, ...counts });
   }
   function chooseDiet(v: DietChoice) {
+    if (v === "kids" && kids === 0) return;
     const diet = toggleDiet(f.diet, v);
-    // With one guest there is nothing to count: one meal.
-    const single = total === 1 ? 1 : null;
-    set({
-      diet,
-      veganMeals: diet.includes("vegan") ? (f.veganMeals ?? single) : null,
-      vegetarianMeals: diet.includes("vegetarian") ? (f.vegetarianMeals ?? single) : null,
-    });
+    // A newly chosen meal starts at one; an unchosen one is cleared.
+    const counts = Object.fromEntries(MEALS.map((m) => [m.field, diet.includes(m.choice) ? (f[m.field] ?? 1) : null])) as Record<MealField, number | null>;
+    set({ diet, ...counts });
   }
 
   function focusField(field: string) {
     const el = document.querySelector<HTMLElement>(`[data-field="${field}"]`);
     el?.scrollIntoView({ behavior: "smooth", block: "center" });
-    el?.querySelector<HTMLElement>("input, textarea, button")?.focus({ preventScroll: true });
+    (el?.querySelector<HTMLElement>("[role=spinbutton]") ?? el?.querySelector<HTMLElement>("input, textarea, button:not([disabled])"))?.focus({ preventScroll: true });
   }
 
   async function submit(e: React.FormEvent) {
@@ -655,9 +727,10 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
     }
     if (finalAnswer) {
       const errs = extrasErrors(
-        { dietChoices: f.diet, veganMeals: f.veganMeals, vegetarianMeals: f.vegetarianMeals, allergyDetails: f.allergy, needsTransport: f.transport, transportPickup: f.pickup },
+        { dietChoices: f.diet, ...mealCounts, allergyDetails: f.allergy, needsTransport: f.transport, transportPickup: f.pickup },
         cfg,
         total,
+        kids,
       );
       const first = Object.keys(errs)[0];
       if (first) {
@@ -677,6 +750,7 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
             dietChoices: w.askDietary ? f.diet : [],
             veganMeals: f.diet.includes("vegan") ? f.veganMeals : null,
             vegetarianMeals: f.diet.includes("vegetarian") ? f.vegetarianMeals : null,
+            kidsMeals: f.diet.includes("kids") ? f.kidsMeals : null,
             allergyDetails: f.diet.includes("allergy") ? f.allergy : null,
             needsTransport: w.askTransport ? f.transport : null,
             transportPickup: f.transport ? f.pickup : null,
@@ -695,6 +769,7 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
         dietChoices: none ? [] : f.diet,
         veganMeals: none ? null : (body.veganMeals ?? null),
         vegetarianMeals: none ? null : (body.vegetarianMeals ?? null),
+        kidsMeals: none ? null : (body.kidsMeals ?? null),
         allergyDetails: none ? null : (body.allergyDetails ?? null),
         needsTransport: none ? null : (body.needsTransport ?? null),
         transportPickup: none ? null : (body.transportPickup ?? null),
@@ -786,7 +861,6 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
   }
 
   const choices = CHOICES[view.phase];
-  const childOptions = range(0, Math.max(0, limit - (f.adults ?? 1)));
   return (
     <form onSubmit={submit} noValidate data-testid="rsvp-form">
       <h2 id="rsvp-title" className="text-center font-display text-[2.3rem] font-semibold leading-tight text-[var(--primary)] sm:text-[2.9rem]">
@@ -817,20 +891,22 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
       {attending && (
         <div className="rsvp-fade mt-6 grid items-start gap-3 sm:grid-cols-2" data-testid="attending-questions">
           <div className="rsvp-field" data-field="adults">
-            <NumberChoice
+            <Stepper
               id="adults"
               icon="users"
-              label="כמה מבוגרים?"
+              label="מבוגרים"
+              noun="מבוגרים"
               hint={std ? "הערכה בלבד" : "כולל אותך"}
-              options={range(1, limit)}
-              value={f.adults}
-              onChange={chooseAdults}
+              value={f.adults ?? MIN_ADULTS}
+              min={MIN_ADULTS}
+              max={bounds.maxAdults}
+              onChange={(n) => setParty(n, f.children)}
               error={fieldErrors.adults}
             />
           </div>
-          {w.childrenInvited && limit > 1 && (
-            <div className="rsvp-field">
-              <NumberChoice id="children" icon="baby" label="כמה ילדים?" options={childOptions} value={f.adults === null ? null : f.children} onChange={chooseChildren} />
+          {childrenAllowed && (
+            <div className="rsvp-field" data-field="children">
+              <Stepper id="children" icon="baby" label="ילדים" noun="ילדים" value={f.children} min={0} max={bounds.maxChildren} onChange={(n) => setParty(f.adults ?? MIN_ADULTS, n)} />
             </div>
           )}
           <div className="rsvp-field flex flex-wrap items-center justify-between gap-x-4 gap-y-1 sm:col-span-2">
@@ -857,41 +933,51 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
                 </span>
               </legend>
               <div className="mt-3 grid grid-cols-2 gap-2">
-                {DIET_OPTIONS.map((o) => (
-                  <button
-                    key={o.value}
-                    type="button"
-                    role="checkbox"
-                    aria-checked={f.diet.includes(o.value)}
-                    onClick={() => chooseDiet(o.value)}
-                    className="rsvp-choice rsvp-check px-3 py-3 text-center text-[0.95rem]"
-                    data-testid={`diet-${o.value}`}
-                  >
-                    <span className="rsvp-check-mark" aria-hidden>
-                      <Icon name="check" size={14} />
-                    </span>
-                    {o.label}
-                  </button>
-                ))}
+                {DIET_OPTIONS.filter((o) => o.value !== "kids" || childrenAllowed).map((o) => {
+                  const noKids = o.value === "kids" && kids === 0;
+                  return (
+                    <button
+                      key={o.value}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={f.diet.includes(o.value)}
+                      aria-disabled={noKids || undefined}
+                      title={noKids ? "מנות ילדים זמינות כשמגיעים ילדים" : undefined}
+                      onClick={() => chooseDiet(o.value)}
+                      className={`rsvp-choice rsvp-check px-3 py-3 text-center text-[0.95rem] ${o.value === "none" ? "col-span-2" : ""}`}
+                      data-testid={`diet-${o.value}`}
+                    >
+                      <span className="rsvp-check-mark" aria-hidden>
+                        <Icon name="check" size={14} />
+                      </span>
+                      <BidiLabel text={o.label} />
+                    </button>
+                  );
+                })}
               </div>
+              {childrenAllowed && kids === 0 && <p className="mt-2 text-sm text-[var(--ink-soft)]" data-testid="kids-meal-hint">מנות ילדים אפשר לבחור אחרי שמוסיפים ילדים</p>}
               {fieldErrors.diet && <FieldError id="diet" text={fieldErrors.diet} />}
 
-              {f.diet.includes("vegan") && total > 1 && (
-                <div data-field="veganMeals">
-                  <NumberChoice className="mt-5" id="vegan-meals" label={QUESTION_TEXT.veganMeals} options={mealOptions} value={f.veganMeals} onChange={(n) => set({ veganMeals: n })} error={fieldErrors.veganMeals} />
-                </div>
-              )}
-              {f.diet.includes("vegetarian") && total > 1 && (
-                <div data-field="vegetarianMeals">
-                  <NumberChoice
-                    className="mt-5"
-                    id="vegetarian-meals"
-                    label={QUESTION_TEXT.vegetarianMeals}
-                    options={mealOptions}
-                    value={f.vegetarianMeals}
-                    onChange={(n) => set({ vegetarianMeals: n })}
-                    error={fieldErrors.vegetarianMeals}
-                  />
+              {specialMeals > 0 && (
+                <div className="rsvp-meals mt-4" data-testid="meal-counters">
+                  {MEALS.filter((m) => f.diet.includes(m.choice)).map((m) => (
+                    <div key={m.field} data-field={m.field}>
+                      <Stepper
+                        compact
+                        id={`${m.choice}-meals`}
+                        label={QUESTION_TEXT[m.field]}
+                        noun={`מנות ${m.label}`}
+                        value={f[m.field] ?? 1}
+                        min={1}
+                        max={Math.min(total, mealMax(m.field, mealCounts, total, kids))}
+                        onChange={(n) => set({ [m.field]: n } as Partial<FormState>)}
+                        error={fieldErrors[m.field]}
+                      />
+                    </div>
+                  ))}
+                  <p className="pt-2 text-sm text-[var(--ink-soft)]" aria-live="polite" data-testid="meals-total">
+                    סה״כ מנות מיוחדות: <span className="font-semibold text-[var(--primary-ink)]">{specialMeals}</span> מתוך {total} מגיעים
+                  </p>
                 </div>
               )}
               {f.diet.includes("allergy") && (

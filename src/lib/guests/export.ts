@@ -48,6 +48,7 @@ const COLUMNS: { header: string; value: (g: Guest) => string | number }[] = [
   { header: "דרישות אוכל", value: (g) => g.dietChoices.map((c) => DIET_LABEL[c as DietChoice] ?? c).join(", ") },
   { header: "מנות טבעוניות", value: (g) => (g.dietChoices.includes("vegan") ? (g.veganMeals ?? "") : "") },
   { header: "מנות צמחוניות", value: (g) => (g.dietChoices.includes("vegetarian") ? (g.vegetarianMeals ?? "") : "") },
+  { header: "מנות ילדים", value: (g) => (g.dietChoices.includes("kids") ? (g.kidsMeals ?? "") : "") },
   { header: "אלרגיה למזון", value: (g) => (g.dietChoices.includes("allergy") ? "כן" : "") },
   { header: "פירוט אלרגיה", value: (g) => (g.dietChoices.includes("allergy") ? (g.allergyDetails ?? "") : "") },
   { header: "צריכים הסעה", value: (g) => (g.needsTransport === true ? "כן" : g.needsTransport === false ? "לא" : "") },
@@ -83,10 +84,10 @@ export async function guestsToXlsx(guests: Guest[]): Promise<Buffer> {
   for (const g of guests) ws.addRow(COLUMNS.map((c) => safeCell(c.value(g))));
   const confirmed = guests.filter((g) => g.rsvpStatus === "CONFIRMED");
   ws.addRow([]);
-  ws.addRow(["סה״כ מאושרים", "", "", "", "", sum(confirmed, "adults"), sum(confirmed, "children"), sum(confirmed, "totalAttendees")]).font = { bold: true };
+  // Totals of the confirmed guests under their own columns: people and special meals.
+  const totals = COLUMNS.map((c, i) => (i === 0 ? "סה״כ מאושרים" : TOTALLED.has(c.header) ? confirmed.reduce((a, g) => a + (Number(c.value(g)) || 0), 0) : ""));
+  ws.addRow(totals).font = { bold: true };
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
-function sum(gs: Guest[], k: "adults" | "children" | "totalAttendees") {
-  return gs.reduce((a, g) => a + (g[k] ?? 0), 0);
-}
+const TOTALLED = new Set(["מבוגרים", "ילדים", "סה״כ", "מנות טבעוניות", "מנות צמחוניות", "מנות ילדים"]);

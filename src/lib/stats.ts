@@ -26,6 +26,7 @@ export async function computeStats() {
       dietChoices: true,
       veganMeals: true,
       vegetarianMeals: true,
+      kidsMeals: true,
       allergyDetails: true,
       needsTransport: true,
       transportPickup: true,
@@ -107,6 +108,7 @@ type ReqGuest = {
   dietChoices: string[];
   veganMeals: number | null;
   vegetarianMeals: number | null;
+  kidsMeals?: number | null;
   allergyDetails: string | null;
   needsTransport: boolean | null;
   transportPickup: string | null;
@@ -126,6 +128,8 @@ export function requirementStats(confirmed: ReqGuest[]) {
   return {
     veganMeals: confirmed.reduce((a, g) => a + (g.dietChoices.includes("vegan") ? (g.veganMeals ?? 0) : 0), 0),
     vegetarianMeals: confirmed.reduce((a, g) => a + (g.dietChoices.includes("vegetarian") ? (g.vegetarianMeals ?? 0) : 0), 0),
+    kidsMeals: confirmed.reduce((a, g) => a + (g.dietChoices.includes("kids") ? (g.kidsMeals ?? 0) : 0), 0),
+    kidsMealGuests: confirmed.filter((g) => g.dietChoices.includes("kids")).length,
     veganGuests: confirmed.filter((g) => g.dietChoices.includes("vegan")).length,
     vegetarianGuests: confirmed.filter((g) => g.dietChoices.includes("vegetarian")).length,
     allergyGuests: confirmed.filter((g) => g.dietChoices.includes("allergy")).length,

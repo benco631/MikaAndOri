@@ -118,10 +118,11 @@ model Guest {
   /// Legacy free-text dietary note (older answers); new answers use the fields below.
   dietary              String?
   guestMessage         String?
-  /// Dietary multiple choice: none | vegan | vegetarian | allergy ("none" is exclusive).
+  /// Dietary multiple choice: none | vegan | vegetarian | kids | allergy ("none" is exclusive).
   dietChoices          String[]  @default([])
   veganMeals           Int?
   vegetarianMeals      Int?
+  kidsMeals            Int?
   allergyDetails       String?
   /// Transportation to the wedding: null = not answered.
   needsTransport       Boolean?
@@ -162,6 +163,7 @@ model RsvpResponse {
   dietChoices     String[] @default([])
   veganMeals      Int?
   vegetarianMeals Int?
+  kidsMeals       Int?
   allergyDetails  String?
   needsTransport  Boolean?
   transportPickup String?

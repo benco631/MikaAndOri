@@ -326,11 +326,7 @@ body {
   font-weight: 600;
   color: var(--ink);
 }
-.rsvp-field .rsvp-num {
-  min-width: 2.75rem;
-  height: 2.75rem;
-}
-.rsvp-field .rsvp-choice:not(.rsvp-num) {
+.rsvp-field .rsvp-choice {
   background: color-mix(in srgb, var(--bg) 70%, var(--paper));
 }
 .rsvp-pill {
@@ -494,24 +490,93 @@ body {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
-/* Number options: round, 48px tap targets */
-.rsvp-num {
-  min-width: 3rem;
-  height: 3rem;
-  padding: 0 0.6rem;
+.rsvp-choice[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+  border-style: dashed;
+}
+.rsvp-choice[aria-disabled="true"]:hover {
+  border-color: color-mix(in srgb, var(--caramel) 60%, transparent);
+}
+
+/* Quantity counters: label on one side, minus · value · plus on the other (48px round buttons) */
+.rsvp-stepper-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.rsvp-stepper-row .rsvp-stepper-label {
+  margin-bottom: 0;
+  align-items: center;
+}
+.rsvp-stepper-row.is-compact {
+  padding: 0.6rem 0;
+}
+.rsvp-stepper {
+  /* Stays on the far (left) side of its row, also when it wraps under a long label.
+     A physical margin: the counter itself is dir=ltr, the page is always right-to-left. */
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem;
   border-radius: 9999px;
-  font-family: var(--rsvp-display), serif;
-  font-size: 1.3rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--primary-ink);
+  background: color-mix(in srgb, var(--pistachio) 16%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--pistachio) 45%, transparent);
+}
+.rsvp-step-btn {
+  width: 3rem;
+  height: 3rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--caramel) 55%, transparent);
+  background: var(--paper);
+  color: var(--primary-ink);
+  box-shadow: 0 2px 6px -3px rgb(70 50 20 / 35%);
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.12s ease, opacity 0.2s ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
-.rsvp-num[aria-checked="true"] {
-  background: var(--primary);
-  color: var(--paper);
+.rsvp-step-btn:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--pistachio) 22%, var(--paper));
+}
+.rsvp-step-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+.rsvp-step-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
   box-shadow: none;
+}
+.rsvp-step-btn:focus-visible,
+.rsvp-step-value:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.rsvp-step-value {
+  min-width: 2.6rem;
+  text-align: center;
+  font-family: var(--rsvp-display), serif;
+  font-size: 1.55rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--primary-ink);
+  border-radius: 0.5rem;
+}
+.rsvp-step-value[aria-invalid="true"] {
+  color: #8f3b2b;
+}
+.rsvp-meals {
+  border-top: 1px solid color-mix(in srgb, var(--caramel) 30%, transparent);
+}
+.rsvp-meals > div + div {
+  border-top: 1px dashed color-mix(in srgb, var(--caramel) 28%, transparent);
 }
 .rsvp-check {
   position: relative;

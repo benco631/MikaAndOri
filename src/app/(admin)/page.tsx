@@ -118,8 +118,11 @@ export default async function Dashboard() {
             אוכל <span className="text-xs font-normal text-stone-500">(מאשרי הגעה בלבד)</span>
           </h2>
           <dl className="grid grid-cols-2 gap-4 p-5 text-sm sm:grid-cols-3">
+            <MiniStat label="מבוגרים" value={s.confirmedAdults} testId="stat-catering-adults" />
+            <MiniStat label="ילדים" value={s.confirmedChildren} testId="stat-catering-children" />
             <MiniStat label="מנות טבעוניות" value={s.requirements.veganMeals} testId="stat-vegan-meals" />
             <MiniStat label="מנות צמחוניות" value={s.requirements.vegetarianMeals} testId="stat-vegetarian-meals" />
+            <MiniStat label="מנות ילדים" value={s.requirements.kidsMeals} testId="stat-kids-meals" />
             <MiniStat label="אורחים עם אלרגיה" value={s.requirements.allergyGuests} testId="stat-allergy" />
           </dl>
           {s.requirements.allergies.length > 0 && (
@@ -131,6 +134,7 @@ export default async function Dashboard() {
           <div className="flex flex-wrap gap-3 border-t border-stone-100 px-5 py-3 text-sm">
             <Link className="text-brand-600 underline" href="/guests?need=vegan">טבעוניים</Link>
             <Link className="text-brand-600 underline" href="/guests?need=vegetarian">צמחוניים</Link>
+            <Link className="text-brand-600 underline" href="/guests?need=kids">מנות ילדים</Link>
             <Link className="text-brand-600 underline" href="/guests?need=allergy">אלרגיות</Link>
           </div>
         </section>

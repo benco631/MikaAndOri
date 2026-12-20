@@ -179,6 +179,7 @@ export function GuestsClient({ initial, cloudMode, baseUrl }: { initial: Filters
           <option value="any">יש דרישה כלשהי</option>
           <option value="vegan">טבעוני</option>
           <option value="vegetarian">צמחוני</option>
+          <option value="kids">מנות ילדים</option>
           <option value="allergy">אלרגיה למזון</option>
           <option value="transport">צריכים הסעה</option>
         </Select>
@@ -445,6 +446,7 @@ function Requirements({ guest: g }: { guest: Guest }) {
   const items: { key: string; text: string; title?: string; color: "green" | "amber" | "blue" | "red" }[] = [];
   if (g.dietChoices.includes("vegan")) items.push({ key: "vegan", text: `🌱 טבעוני ×${g.veganMeals ?? 1}`, color: "green" });
   if (g.dietChoices.includes("vegetarian")) items.push({ key: "veg", text: `🥗 צמחוני ×${g.vegetarianMeals ?? 1}`, color: "green" });
+  if (g.dietChoices.includes("kids")) items.push({ key: "kids", text: `🧒 מנות ילדים ×${g.kidsMeals ?? 1}`, color: "amber" });
   if (g.dietChoices.includes("allergy")) items.push({ key: "allergy", text: "⚠️ אלרגיה", title: g.allergyDetails ?? "", color: "red" });
   if (g.needsTransport) items.push({ key: "bus", text: `🚌 ${g.transportPickup ?? "הסעה"}`, title: "צריכים הסעה", color: "blue" });
   if (items.length === 0) return <span className="text-stone-400">—</span>;

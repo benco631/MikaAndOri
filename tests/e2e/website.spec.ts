@@ -154,14 +154,28 @@ test.describe("guest website – desktop", () => {
   test("multiple-choice questionnaire with conditional mandatory fields, then update", async ({ page }) => {
     await page.goto(`/rsvp/${T_DESKTOP}`);
     await page.getByTestId("choice-CONFIRMED").click();
-    // Numeric options follow the invitation's capacity (4)
-    await expect(page.getByTestId("adults-options").getByRole("radio")).toHaveCount(4);
-    await page.getByTestId("adults-option-2").click();
-    await expect(page.getByTestId("children-options").getByRole("radio")).toHaveCount(3); // 0..2
-    await page.getByTestId("children-option-2").click();
+    // Counters start at 1 adult / 0 children; minus is off at the minimum
+    await expect(page.getByTestId("adults-value")).toHaveText("1");
+    await expect(page.getByTestId("adults-minus")).toBeDisabled();
+    await expect(page.getByTestId("children-value")).toHaveText("0");
+    await expect(page.getByTestId("children-minus")).toBeDisabled();
+    await expect(page.getByTestId("total")).toHaveText("1");
+    // No children yet: no children's meals
+    await expect(page.getByTestId("diet-kids")).toHaveAttribute("aria-disabled", "true");
+    await page.getByTestId("diet-kids").click({ force: true }); // a tap does nothing
+    await expect(page.getByTestId("diet-kids")).toHaveAttribute("aria-checked", "false");
+    // The invitation's capacity (4) switches the plus buttons off
+    await page.getByTestId("adults-plus").click();
+    await page.getByTestId("children-plus").click();
+    await page.getByTestId("children-plus").click();
     await expect(page.getByTestId("total")).toHaveText("4");
-    await page.getByTestId("adults-option-3").click(); // children shrink to stay within 4
-    await expect(page.getByTestId("children-option-1")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("adults-plus")).toBeDisabled();
+    await expect(page.getByTestId("children-plus")).toBeDisabled();
+    // The keyboard works on the value too
+    await page.getByTestId("children-value").press("ArrowDown");
+    await expect(page.getByTestId("children-value")).toHaveText("1");
+    await page.getByTestId("adults-plus").click();
+    await expect(page.getByTestId("adults-value")).toHaveText("3");
     await expect(page.getByTestId("total")).toHaveText("4");
 
     // Diet: "none" is exclusive
@@ -170,7 +184,19 @@ test.describe("guest website – desktop", () => {
     await expect(page.getByTestId("diet-vegan")).toHaveAttribute("aria-checked", "false");
     await page.getByTestId("diet-vegetarian").click();
     await expect(page.getByTestId("diet-none")).toHaveAttribute("aria-checked", "false");
-    await page.getByTestId("vegetarian-meals-option-2").click();
+    // A chosen meal gets a counter starting at 1
+    await expect(page.getByTestId("vegetarian-meals-value")).toHaveText("1");
+    await page.getByTestId("vegetarian-meals-plus").click();
+    // Children's meals: at most the number of children (1)
+    await page.getByTestId("diet-kids").click();
+    await expect(page.getByTestId("kids-meals-value")).toHaveText("1");
+    await expect(page.getByTestId("kids-meals-plus")).toBeDisabled();
+    await expect(page.getByTestId("meals-total")).toContainText("3 מתוך 4");
+    // Special meals never exceed the people coming: 2 + 1 of 4 leaves room for one more
+    await page.getByTestId("vegetarian-meals-plus").click();
+    await expect(page.getByTestId("vegetarian-meals-plus")).toBeDisabled();
+    await page.getByTestId("vegetarian-meals-minus").click();
+    await expect(page.getByTestId("vegetarian-meals-value")).toHaveText("2");
     // Allergy: details become mandatory
     await expect(page.getByTestId("allergy-details")).toHaveCount(0);
     await page.getByTestId("diet-allergy").click();
@@ -197,29 +223,47 @@ test.describe("guest website – desktop", () => {
     await expect(page.getByTestId("confirmation")).toBeVisible();
     await expect(page.getByTestId("answer-summary")).toContainText("סה״כ 4");
     await expect(page.getByTestId("summary-diet")).toContainText("צמחוני (2 מנות)");
+    await expect(page.getByTestId("summary-diet")).toContainText("מנות ילדים (1 מנה)");
     await expect(page.getByTestId("summary-diet")).toContainText("בוטנים");
     await expect(page.getByTestId("summary-transport")).toContainText("חיפה");
     await noEmoji(page);
     let { rows } = await sql(
-      `SELECT "rsvpStatus", adults, children, "dietChoices", "vegetarianMeals", "allergyDetails", "needsTransport", "transportPickup" FROM "Guest" WHERE "rsvpToken" = $1`,
+      `SELECT "rsvpStatus", adults, children, "dietChoices", "vegetarianMeals", "kidsMeals", "allergyDetails", "needsTransport", "transportPickup" FROM "Guest" WHERE "rsvpToken" = $1`,
       [T_DESKTOP],
     );
-    expect(rows[0]).toMatchObject({ rsvpStatus: "CONFIRMED", adults: 3, children: 1, dietChoices: ["vegetarian", "allergy"], vegetarianMeals: 2, allergyDetails: "בוטנים", needsTransport: true, transportPickup: "חיפה" });
+    expect(rows[0]).toMatchObject({
+      rsvpStatus: "CONFIRMED",
+      adults: 3,
+      children: 1,
+      dietChoices: ["vegetarian", "kids", "allergy"],
+      vegetarianMeals: 2,
+      kidsMeals: 1,
+      allergyDetails: "בוטנים",
+      needsTransport: true,
+      transportPickup: "חיפה",
+    });
 
     // Reload: the saved answer is shown and pre-filled for editing
     await page.reload();
     await expect(page.getByTestId("confirmation")).toBeVisible();
     await page.getByTestId("edit-answer").click();
-    await expect(page.getByTestId("adults-option-3")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("adults-value")).toHaveText("3");
+    await expect(page.getByTestId("children-value")).toHaveText("1");
+    await expect(page.getByTestId("kids-meals-value")).toHaveText("1");
     await expect(page.getByTestId("diet-allergy")).toHaveAttribute("aria-checked", "true");
+    // Fewer children: no children left, so the children's meal goes too
+    await page.getByTestId("children-minus").click();
+    await expect(page.getByTestId("diet-kids")).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByTestId("kids-meals-stepper")).toHaveCount(0);
+    await page.getByTestId("children-plus").click();
     await expect(page.getByTestId("allergy-details")).toHaveValue("בוטנים");
     await expect(page.getByTestId("transport-pickup")).toHaveValue("חיפה");
     await page.getByTestId("transport-no").click();
     await expect(page.getByTestId("transport-pickup")).toHaveCount(0);
     await page.getByTestId("submit").click();
     await expect(page.getByTestId("summary-transport")).toContainText("לא צריכים");
-    ({ rows } = await sql(`SELECT "needsTransport", "transportPickup", "rsvpSubmissionCount" FROM "Guest" WHERE "rsvpToken" = $1`, [T_DESKTOP]));
-    expect(rows[0]).toMatchObject({ needsTransport: false, transportPickup: null, rsvpSubmissionCount: 2 });
+    ({ rows } = await sql(`SELECT "needsTransport", "transportPickup", "rsvpSubmissionCount", "dietChoices", "kidsMeals" FROM "Guest" WHERE "rsvpToken" = $1`, [T_DESKTOP]));
+    expect(rows[0]).toMatchObject({ needsTransport: false, transportPickup: null, rsvpSubmissionCount: 2, dietChoices: ["vegetarian", "allergy"], kidsMeals: null });
   });
 
   test("not attending hides attendee, diet and transport questions", async ({ page }) => {
@@ -227,7 +271,7 @@ test.describe("guest website – desktop", () => {
     await page.getByTestId("edit-answer").click();
     await expect(page.getByTestId("attending-questions")).toBeVisible();
     await page.getByTestId("choice-DECLINED").click();
-    for (const id of ["attending-questions", "adults-options", "diet-question", "transport-question"]) await expect(page.getByTestId(id)).toHaveCount(0);
+    for (const id of ["attending-questions", "adults-stepper", "diet-question", "transport-question"]) await expect(page.getByTestId(id)).toHaveCount(0);
     await page.getByTestId("submit").click();
     await expect(page.getByTestId("confirmation")).toBeVisible();
     await noEmoji(page);
@@ -332,20 +376,25 @@ test.describe("guest website – mobile", () => {
     await expect(page.getByTestId("countdown-seconds")).not.toHaveText("–");
     await noHorizontalOverflow(page);
     await page.getByTestId("choice-CONFIRMED").click();
-    await expect(page.getByTestId("adults-options").getByRole("radio")).toHaveCount(3);
-    await page.getByTestId("adults-option-3").click();
+    // Capacity 3: two taps reach it, then both plus buttons switch off
+    await page.getByTestId("adults-plus").click();
+    await page.getByTestId("adults-plus").click();
     await expect(page.getByTestId("total")).toHaveText("3");
-    await expect(page.getByTestId("children-options").getByRole("radio")).toHaveCount(1); // only 0 left
+    await expect(page.getByTestId("adults-plus")).toBeDisabled();
+    await expect(page.getByTestId("children-plus")).toBeDisabled();
     await expect(page.getByTestId("limit-note")).toContainText("3");
     // Tap targets are at least 44px
-    const box = await page.getByTestId("adults-option-1").boundingBox();
-    expect(box!.height).toBeGreaterThanOrEqual(44);
+    for (const id of ["adults-minus", "adults-plus", "children-plus"]) {
+      const box = (await page.getByTestId(id).boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+    }
     await page.getByTestId("diet-allergy").click();
     await expect(page.getByTestId("allergy-details")).toBeVisible();
     await noHorizontalOverflow(page);
     await noEmoji(page);
     await page.getByTestId("choice-UNDECIDED").click();
-    await expect(page.getByTestId("adults-options")).toHaveCount(0);
+    await expect(page.getByTestId("adults-stepper")).toHaveCount(0);
     await page.getByTestId("submit").click();
     await expect(page.getByTestId("confirmation")).toBeVisible();
     await noHorizontalOverflow(page);
@@ -358,14 +407,16 @@ test.describe("guest website – mobile", () => {
     await page.goto(`/rsvp/${T_MOBILE}`);
     await page.getByTestId("edit-answer").click();
     await page.getByTestId("choice-CONFIRMED").click();
-    await page.getByTestId("adults-option-2").click();
+    await page.getByTestId("adults-plus").click();
+    await page.getByTestId("children-plus").click();
     await page.getByTestId("diet-vegan").click();
-    await page.getByTestId("vegan-meals-option-1").click();
+    await expect(page.getByTestId("vegan-meals-value")).toHaveText("1");
+    await page.getByTestId("diet-kids").click();
     await page.getByTestId("transport-yes").click();
     await page.getByTestId("transport-pickup").fill("תל אביב");
     await page.getByTestId("submit").click();
     await expect(page.getByTestId("confirmation-title")).toBeVisible();
-    await expect(page.getByTestId("answer-summary")).toContainText("2");
+    await expect(page.getByTestId("answer-summary")).toContainText("סה״כ 3");
     await noHorizontalOverflow(page);
     await noEmoji(page);
   });
@@ -487,8 +538,9 @@ test.describe("admin tools for the website", () => {
     await expect(page.getByTestId("std-stats")).toBeVisible();
     await expect(page.getByTestId("stat-vegan-meals")).toHaveText("1");
     await expect(page.getByTestId("stat-vegetarian-meals")).toHaveText("0"); // the desktop guest declined
+    await expect(page.getByTestId("stat-kids-meals")).toHaveText("1");
     await expect(page.getByTestId("stat-transport-guests")).toHaveText("1");
-    await expect(page.getByTestId("stat-transport-people")).toHaveText("2");
+    await expect(page.getByTestId("stat-transport-people")).toHaveText("3");
     await expect(page.getByTestId("pickup-table")).toContainText("תל אביב");
   });
 
@@ -501,10 +553,13 @@ test.describe("admin tools for the website", () => {
     await expect(table.getByTestId("requirements")).toContainText("תל אביב");
     await page.getByTestId("filter-need").selectOption("vegan");
     await expect(table).toContainText("עומר נייד");
+    await page.getByTestId("filter-need").selectOption("kids");
+    await expect(table).toContainText("עומר נייד");
+    await expect(table.getByTestId("requirements")).toContainText("מנות ילדים");
     await page.getByTestId("filter-need").selectOption("allergy");
     await expect(table).not.toContainText("עומר נייד");
     const csv = await (await page.request.get("/api/guests/export?format=csv")).text();
-    for (const h of ["מנות טבעוניות", "מנות צמחוניות", "אלרגיה למזון", "פירוט אלרגיה", "צריכים הסעה", "נקודת איסוף"]) expect(csv).toContain(h);
+    for (const h of ["מבוגרים", "ילדים", "מנות טבעוניות", "מנות צמחוניות", "מנות ילדים", "אלרגיה למזון", "פירוט אלרגיה", "צריכים הסעה", "נקודת איסוף"]) expect(csv).toContain(h);
     expect(csv).toContain("תל אביב");
     const [xlsx] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "⬇️ Excel" }).click()]);
     expect(xlsx.suggestedFilename()).toMatch(/\.xlsx$/);

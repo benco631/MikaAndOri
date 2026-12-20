@@ -56,6 +56,30 @@ describe("saving the questionnaire", () => {
     expect(h).toMatchObject({ dietChoices: ["vegan", "vegetarian", "allergy"], veganMeals: 1, vegetarianMeals: 2, allergyDetails: "אגוזים", needsTransport: true, transportPickup: "באר שבע" });
   });
 
+  it("children's meals are stored, and limited by the children coming", async () => {
+    const g = await guest();
+    const base = { status: "CONFIRMED", adults: 2, children: 2, needsTransport: false };
+    expect(await code(submitRsvp(g.rsvpToken, { ...base, children: 0, dietChoices: ["kids"], kidsMeals: 1 }))).toBe("kidsMeals_no_children");
+    expect(await code(submitRsvp(g.rsvpToken, { ...base, dietChoices: ["kids"], kidsMeals: 3 }))).toBe("kidsMeals_invalid");
+    expect(await code(submitRsvp(g.rsvpToken, { ...base, dietChoices: ["vegan", "kids"], veganMeals: 3, kidsMeals: 2 }))).toBe("meals_over_total");
+    const r = await submitRsvp(g.rsvpToken, { ...base, dietChoices: ["vegan", "kids"], veganMeals: 2, kidsMeals: 2 });
+    expect(r.view.guest).toMatchObject({ dietChoices: ["vegan", "kids"], veganMeals: 2, kidsMeals: 2 });
+    expect(await row(g.id)).toMatchObject({ kidsMeals: 2, veganMeals: 2, totalAttendees: 4 });
+    expect(await prisma.rsvpResponse.findFirstOrThrow({ where: { guestId: g.id } })).toMatchObject({ kidsMeals: 2 });
+    // Not coming clears it
+    await submitRsvp(g.rsvpToken, { status: "DECLINED" });
+    expect(await row(g.id)).toMatchObject({ dietChoices: [], kidsMeals: null });
+  });
+
+  it("at most 10 adults and 10 children, and never above the invitation", async () => {
+    const big = await guest({ maxGuests: 30 });
+    expect(await code(submitRsvp(big.rsvpToken, { status: "CONFIRMED", adults: 11, needsTransport: false }))).toBe("too_many_adults");
+    expect(await code(submitRsvp(big.rsvpToken, { status: "CONFIRMED", adults: 1, children: 11, needsTransport: false }))).toBe("too_many_children");
+    expect(await code(submitRsvp(big.rsvpToken, { status: "CONFIRMED", adults: 10, children: 10, needsTransport: false }))).toBe("ok");
+    const small = await guest({ maxGuests: 3 });
+    expect(await code(submitRsvp(small.rsvpToken, { status: "CONFIRMED", adults: 2, children: 2, needsTransport: false }))).toBe("over_limit");
+  });
+
   it("conditional mandatory fields are enforced by the server", async () => {
     const g = await guest();
     const base = { status: "CONFIRMED", adults: 2, needsTransport: false };
@@ -121,7 +145,7 @@ describe("admin: filters, statistics and exports", () => {
     const b = await guest({ fullName: "ברק צמחוני" });
     const c = await guest({ fullName: "גלית אלרגית" });
     const d = await guest({ fullName: "דוד לא מגיע" });
-    await submitRsvp(a.rsvpToken, { status: "CONFIRMED", adults: 2, children: 1, dietChoices: ["vegan"], veganMeals: 2, needsTransport: true, transportPickup: "חיפה" });
+    await submitRsvp(a.rsvpToken, { status: "CONFIRMED", adults: 2, children: 1, dietChoices: ["vegan", "kids"], veganMeals: 2, kidsMeals: 1, needsTransport: true, transportPickup: "חיפה" });
     await submitRsvp(b.rsvpToken, { status: "CONFIRMED", adults: 2, dietChoices: ["vegetarian"], vegetarianMeals: 1, needsTransport: true, transportPickup: "חיפה" });
     await submitRsvp(c.rsvpToken, { status: "CONFIRMED", adults: 1, dietChoices: ["allergy"], allergyDetails: "בוטנים", needsTransport: false });
     await submitRsvp(d.rsvpToken, { status: "DECLINED" });
@@ -130,9 +154,10 @@ describe("admin: filters, statistics and exports", () => {
 
   it("filters guests by requirement", async () => {
     await seed();
-    const names = async (need: "vegan" | "vegetarian" | "allergy" | "transport" | "any") => (await listGuests({ need })).map((g) => g.fullName).sort();
+    const names = async (need: "vegan" | "vegetarian" | "kids" | "allergy" | "transport" | "any") => (await listGuests({ need })).map((g) => g.fullName).sort();
     expect(await names("vegan")).toEqual(["אביגיל טבעונית"]);
     expect(await names("vegetarian")).toEqual(["ברק צמחוני"]);
+    expect(await names("kids")).toEqual(["אביגיל טבעונית"]);
     expect(await names("allergy")).toEqual(["גלית אלרגית"]);
     expect(await names("transport")).toEqual(["אביגיל טבעונית", "ברק צמחוני"]);
     expect(await names("any")).toEqual(["אביגיל טבעונית", "ברק צמחוני", "גלית אלרגית"]);
@@ -143,7 +168,9 @@ describe("admin: filters, statistics and exports", () => {
     await seed();
     const s = await computeStats();
     expect(s.confirmedAttendees).toBe(6);
-    expect(s.requirements).toMatchObject({ veganMeals: 2, vegetarianMeals: 1, allergyGuests: 1, allergies: ["בוטנים"], transportGuests: 2, transportPeople: 5, noTransport: 1 });
+    expect(s.confirmedAdults).toBe(5);
+    expect(s.confirmedChildren).toBe(1);
+    expect(s.requirements).toMatchObject({ veganMeals: 2, vegetarianMeals: 1, kidsMeals: 1, allergyGuests: 1, allergies: ["בוטנים"], transportGuests: 2, transportPeople: 5, noTransport: 1 });
     expect(s.requirements.pickupLocations).toEqual([{ location: "חיפה", guests: 2, people: 5 }]);
     expect(s.website.dietaryRequests).toBe(3);
   });
@@ -152,7 +179,7 @@ describe("admin: filters, statistics and exports", () => {
     await seed();
     const guests = await listGuests({});
     const csv = guestsToCsv(guests);
-    for (const h of ["דרישות אוכל", "מנות טבעוניות", "מנות צמחוניות", "אלרגיה למזון", "פירוט אלרגיה", "צריכים הסעה", "נקודת איסוף"]) expect(csv).toContain(h);
+    for (const h of ["מבוגרים", "ילדים", "דרישות אוכל", "מנות טבעוניות", "מנות צמחוניות", "מנות ילדים", "אלרגיה למזון", "פירוט אלרגיה", "צריכים הסעה", "נקודת איסוף"]) expect(csv).toContain(h);
     expect(csv).toContain("בוטנים");
 
     const wb = new ExcelJS.Workbook();
@@ -163,8 +190,11 @@ describe("admin: filters, statistics and exports", () => {
     const byName = new Map<string, ExcelJS.Row>();
     ws.eachRow((r, i) => i > 1 && byName.set(String(r.getCell(col("שם מלא")).value), r));
     const a = byName.get("אביגיל טבעונית")!;
-    expect(a.getCell(col("דרישות אוכל")).value).toBe("טבעוני");
+    expect(a.getCell(col("דרישות אוכל")).value).toBe("מנה טבעונית, מנת ילדים (גילאי 3–10)");
+    expect(a.getCell(col("מבוגרים")).value).toBe(2);
+    expect(a.getCell(col("ילדים")).value).toBe(1);
     expect(a.getCell(col("מנות טבעוניות")).value).toBe(2);
+    expect(a.getCell(col("מנות ילדים")).value).toBe(1);
     expect(a.getCell(col("צריכים הסעה")).value).toBe("כן");
     expect(a.getCell(col("נקודת איסוף")).value).toBe("חיפה");
     const c = byName.get("גלית אלרגית")!;
@@ -172,6 +202,15 @@ describe("admin: filters, statistics and exports", () => {
     expect(c.getCell(col("פירוט אלרגיה")).value).toBe("בוטנים");
     expect(c.getCell(col("צריכים הסעה")).value).toBe("לא");
     expect(byName.get("ברק צמחוני")!.getCell(col("מנות צמחוניות")).value).toBe(1);
+    // The totals row sums people and special meals of the confirmed guests
+    let totals: ExcelJS.Row | undefined;
+    ws.eachRow((r) => r.getCell(1).value === "סה״כ מאושרים" && (totals = r));
+    expect(totals!.getCell(col("מבוגרים")).value).toBe(5);
+    expect(totals!.getCell(col("ילדים")).value).toBe(1);
+    expect(totals!.getCell(col("סה״כ")).value).toBe(6);
+    expect(totals!.getCell(col("מנות טבעוניות")).value).toBe(2);
+    expect(totals!.getCell(col("מנות צמחוניות")).value).toBe(1);
+    expect(totals!.getCell(col("מנות ילדים")).value).toBe(1);
   });
 });
 

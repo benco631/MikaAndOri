@@ -17,7 +17,7 @@ import { people } from "../conversation/messages";
 import { isWellFormedToken } from "./links";
 import { stripEmoji } from "./text";
 import { parsePhotos, splitHero } from "../photos-shared";
-import { ALLERGY_MAX, EMPTY_EXTRAS, ExtrasError, PICKUP_MAX, validateExtras, type Extras } from "./questions";
+import { ALLERGY_MAX, EMPTY_EXTRAS, ExtrasError, MAX_ADULTS, MAX_CHILDREN, PICKUP_MAX, validateExtras, type Extras } from "./questions";
 import { buildIcs, googleCalendarUrl, navigationLinks, rsvpDeadlinePassed, weddingIsOver, weddingStart } from "./time";
 
 /** Upper bound when the guest has no individual limit. */
@@ -41,9 +41,10 @@ export const RsvpInputSchema = z.object({
   /** Legacy free-text dietary note from older clients – accepted, no longer stored. */
   dietary: clean(300),
   message: clean(1000),
-  dietChoices: z.array(z.string().max(20)).max(4).optional().nullable(),
+  dietChoices: z.array(z.string().max(20)).max(5).optional().nullable(),
   veganMeals: z.number().int().min(0).max(99).optional().nullable(),
   vegetarianMeals: z.number().int().min(0).max(99).optional().nullable(),
+  kidsMeals: z.number().int().min(0).max(99).optional().nullable(),
   allergyDetails: clean(ALLERGY_MAX),
   needsTransport: z.boolean().optional().nullable(),
   transportPickup: clean(PICKUP_MAX),
@@ -96,6 +97,8 @@ export function validateCounts(
   if (adults + children > limit) {
     throw new RsvpError(400, `ההזמנה היא עבור עד ${limit} ${limit === 1 ? "אורח" : "אורחים"}`, "over_limit");
   }
+  if (adults > MAX_ADULTS) throw new RsvpError(400, `אפשר לאשר עד ${MAX_ADULTS} מבוגרים`, "too_many_adults");
+  if (children > MAX_CHILDREN) throw new RsvpError(400, `אפשר לאשר עד ${MAX_CHILDREN} ילדים`, "too_many_children");
   return { adults, children };
 }
 
@@ -131,6 +134,7 @@ export function publicGuest(g: Guest, phase: Phase): PublicGuest {
     dietChoices: (g.dietChoices ?? []) as Extras["dietChoices"],
     veganMeals: g.veganMeals ?? null,
     vegetarianMeals: g.vegetarianMeals ?? null,
+    kidsMeals: g.kidsMeals ?? null,
     allergyDetails: g.allergyDetails ?? null,
     needsTransport: g.needsTransport ?? null,
     transportPickup: g.transportPickup ?? null,
@@ -221,12 +225,12 @@ export async function submitRsvp(token: string, raw: unknown, now = new Date()):
       let extras: Partial<Extras> = {};
       if (phase === "RSVP") {
         if (input.status === "CONFIRMED") {
-          const v = validateExtras(input, s, (adults ?? 0) + (children ?? 0));
+          const v = validateExtras(input, s, (adults ?? 0) + (children ?? 0), children ?? 0);
           extras = { ...(v.diet ?? {}), ...(v.transport ?? {}) };
         } else {
-          const { dietChoices, veganMeals, vegetarianMeals, allergyDetails, needsTransport, transportPickup } = EMPTY_EXTRAS;
+          const { dietChoices, veganMeals, vegetarianMeals, kidsMeals, allergyDetails, needsTransport, transportPickup } = EMPTY_EXTRAS;
           extras = {
-            ...(s.askDietary ? { dietChoices, veganMeals, vegetarianMeals, allergyDetails } : {}),
+            ...(s.askDietary ? { dietChoices, veganMeals, vegetarianMeals, kidsMeals, allergyDetails } : {}),
             ...(s.askTransport ? { needsTransport, transportPickup } : {}),
           };
         }
