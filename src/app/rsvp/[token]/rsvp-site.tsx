@@ -372,7 +372,14 @@ export function RsvpSite({ view, token, mode }: { view: PublicView; token: strin
               eager
               className="absolute inset-0"
               imgClassName="rsvp-hero-img h-full w-full object-cover"
-              style={{ objectPosition: `${hero.focusX}% ${hero.focusY}%` }}
+              style={
+                {
+                  "--fx": `${hero.focusX}%`,
+                  "--fy": `${hero.focusY}%`,
+                  "--dfx": `${hero.desktopFocusX ?? hero.focusX}%`,
+                  "--dfy": `${hero.desktopFocusY ?? hero.focusY}%`,
+                } as CSSProperties
+              }
               testId="hero-photo"
             />
           ) : (

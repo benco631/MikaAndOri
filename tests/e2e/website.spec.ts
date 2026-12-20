@@ -243,6 +243,20 @@ test.describe("guest website – desktop", () => {
     await expect.poll(() => hero.evaluate((i: HTMLImageElement) => i.currentSrc)).toMatch(/-\d+\.avif$/);
     // Nothing is cut: the hero text sits over the photo, the names and date are readable
     await expect(page.getByTestId("couple")).toBeVisible();
+    // The title is centred horizontally and stays in the upper part, above the couple
+    const heroBox = (await page.getByTestId("section-hero").boundingBox())!;
+    for (const id of ["couple", "hero-date"]) {
+      // Measure the rendered text itself, not its full-width block
+      const center = await page.getByTestId(id).evaluate((el) => {
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        const b = r.getBoundingClientRect();
+        return b.x + b.width / 2;
+      });
+      expect(Math.abs(center - (heroBox.x + heroBox.width / 2))).toBeLessThan(4);
+    }
+    const dateBox = (await page.getByTestId("hero-date").boundingBox())!;
+    expect(dateBox.y + dateBox.height).toBeLessThan(heroBox.y + heroBox.height * 0.45);
 
     // Web versions: AVIF, cached for good, no camera metadata; originals are never served
     const src = await hero.evaluate((i: HTMLImageElement) => i.currentSrc);

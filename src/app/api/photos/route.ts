@@ -45,6 +45,8 @@ const PatchSchema = z.object({
         alt: z.string().trim().max(ALT_MAX).optional(),
         focusX: z.number().min(0).max(100).optional(),
         focusY: z.number().min(0).max(100).optional(),
+        desktopFocusX: z.number().min(0).max(100).optional(),
+        desktopFocusY: z.number().min(0).max(100).optional(),
       }),
     )
     .max(100)
@@ -57,7 +59,16 @@ export const PATCH = adminRoute(async (req) => {
   let photos = input.order ? reorder(current.photos, input.order) : current.photos;
   for (const u of input.updates ?? []) {
     photos = photos.map((p) =>
-      p.id === u.id ? { ...p, ...(u.alt !== undefined && { alt: u.alt }), ...(u.focusX !== undefined && { focusX: Math.round(u.focusX) }), ...(u.focusY !== undefined && { focusY: Math.round(u.focusY) }) } : p,
+      p.id === u.id
+        ? {
+            ...p,
+            ...(u.alt !== undefined && { alt: u.alt }),
+            ...(u.focusX !== undefined && { focusX: Math.round(u.focusX) }),
+            ...(u.focusY !== undefined && { focusY: Math.round(u.focusY) }),
+            ...(u.desktopFocusX !== undefined && { desktopFocusX: Math.round(u.desktopFocusX) }),
+            ...(u.desktopFocusY !== undefined && { desktopFocusY: Math.round(u.desktopFocusY) }),
+          }
+        : p,
     );
   }
   const saved = await savePhotos(photos, input.heroPhotoId ?? current.heroPhotoId).catch(rethrow);

@@ -47,6 +47,13 @@ describe("photo helpers", () => {
     expect(parsePhotos([a, a, { id: "../etc/passwd" }, { ...a, id: "b".repeat(32), width: -1 }])).toEqual([a]);
   });
 
+  it("keeps an optional desktop focus point next to the mobile one", () => {
+    const withDesktop = { ...photo("a"), desktopFocusX: 44, desktopFocusY: 37 };
+    expect(parsePhotos([withDesktop])).toEqual([withDesktop]);
+    expect(parsePhotos([photo("a")])[0].desktopFocusY).toBeUndefined();
+    expect(parsePhotos([{ ...photo("a"), desktopFocusY: 140 }])).toEqual([]);
+  });
+
   it("hero: the chosen photo, else the first landscape one; the gallery holds the rest in order", () => {
     const portrait = photo("c", 900, 1200);
     const land1 = photo("d1");

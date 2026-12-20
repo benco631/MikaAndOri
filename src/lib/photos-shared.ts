@@ -24,6 +24,9 @@ export const PhotoSchema = z.object({
   /** Point of interest (0–100 %), used when a photo has to be cropped (the hero). */
   focusX: z.number().min(0).max(100),
   focusY: z.number().min(0).max(100),
+  /** Optional separate focus point for wide (desktop) screens; falls back to focusX/focusY. */
+  desktopFocusX: z.number().min(0).max(100).optional(),
+  desktopFocusY: z.number().min(0).max(100).optional(),
   /** Tiny blurred preview (data: URL) shown while the photo loads. */
   placeholder: z.string().max(4000),
 });

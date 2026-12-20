@@ -162,48 +162,64 @@ body {
   background: color-mix(in srgb, var(--surface) 70%, transparent);
 }
 
-/* Hero: the photo with a wavy lower edge, botanical touches, names beside the couple */
+/* Hero: the photo with a wavy lower edge, botanical touches and the centred title
+   above the couple. The crop has its own focus point on phones (--fx/--fy) and on
+   wide screens (--dfx/--dfy), so the faces stay in view on both. */
 .rsvp-hero {
   position: relative;
-  height: 66svh;
-  min-height: 440px;
-  max-height: 640px;
+  height: 82svh;
+  min-height: 560px;
+  max-height: 780px;
   overflow: hidden;
-  background: #cdbb9c;
+  background: #2c2a1c;
 }
 @media (min-width: 768px) {
   .rsvp-hero {
-    height: min(78vh, 720px);
-    min-height: 520px;
+    height: min(92vh, 980px);
+    min-height: 620px;
     max-height: none;
   }
 }
 .rsvp-hero-img {
+  object-position: var(--fx, 50%) var(--fy, 50%);
   animation: rsvp-settle 2.8s cubic-bezier(0.2, 0.6, 0.2, 1) both;
 }
+@media (min-width: 768px) {
+  .rsvp-hero-img {
+    object-position: var(--dfx, var(--fx, 50%)) var(--dfy, var(--fy, 50%));
+  }
+}
+/* A soft shade behind the title only; the rest of the photo stays untouched */
 .rsvp-hero-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to bottom, rgb(38 26 14 / 0.5) 0%, rgb(38 26 14 / 0.25) 32%, rgb(38 26 14 / 0) 52%);
+  background: linear-gradient(to bottom, rgb(30 22 12 / 0.42) 0%, rgb(30 22 12 / 0.22) 24%, rgb(30 22 12 / 0) 40%);
 }
 .rsvp-hero-text {
   position: absolute;
   inset-inline: 0;
-  top: 1.25rem;
+  top: clamp(0.75rem, 3svh, 1.75rem);
   z-index: 2;
   padding: 0 1rem;
   text-align: center;
 }
 @media (min-width: 768px) {
-  /* Desktop: the text sits on the left half, beside the couple */
-  .rsvp-hero-scrim {
-    background: linear-gradient(to right, rgb(38 26 14 / 0.5) 0%, rgb(38 26 14 / 0.28) 30%, rgb(38 26 14 / 0) 50%);
-  }
+  /* On wide screens the title scales with the viewport height, so short laptop
+     screens still fit the title and the couple's faces one above the other. */
   .rsvp-hero-text {
-    top: 50%;
-    inset-inline: auto 3%;
-    width: 42%;
-    translate: 0 -58%;
+    top: clamp(1.25rem, 4.5vh, 3.5rem);
+  }
+  .rsvp-hero-text > svg:first-child {
+    width: clamp(5.5rem, 13vh, 9rem);
+  }
+  .rsvp-hero-text h1 {
+    font-size: clamp(3rem, 7.4vh, 5.2rem);
+  }
+  .rsvp-hero-text h1 + p {
+    font-size: clamp(1.45rem, 3.4vh, 2.4rem);
+  }
+  .rsvp-hero-text .rsvp-hero-date {
+    font-size: clamp(1.2rem, 2.5vh, 1.6rem);
   }
 }
 .rsvp-hero-names {
