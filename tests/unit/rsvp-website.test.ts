@@ -5,7 +5,7 @@
 import { describe, it, expect } from "vitest";
 import { TOKEN_RE, generateToken, isWellFormedToken } from "@/lib/rsvp/links";
 import { zonedToUtc, rsvpDeadlinePassed, weddingIsOver, buildIcs, googleCalendarUrl, navigationLinks } from "@/lib/rsvp/time";
-import { validateCounts, closedReason, partyLimit, RsvpError, RsvpInputSchema, DEFAULT_MAX_PARTY } from "@/lib/rsvp/service";
+import { validateCounts, closedReason, RsvpError, RsvpInputSchema } from "@/lib/rsvp/service";
 import { buildLinkPayload, buildPayload, templateBodyText } from "@/lib/invitations";
 import { buildCloudRequestBody } from "@/lib/whatsapp/cloud";
 import { isStale } from "@/lib/whatsapp/outbound";
@@ -116,8 +116,7 @@ describe("calendar and navigation", () => {
 });
 
 describe("RSVP count validation", () => {
-  const guest = { maxGuests: 4 };
-  const v = (input: Parameters<typeof validateCounts>[0], phase: "RSVP" | "SAVE_THE_DATE" = "RSVP", s = S) => validateCounts(input, guest, s, phase);
+  const v = (input: Parameters<typeof validateCounts>[0], phase: "RSVP" | "SAVE_THE_DATE" = "RSVP", s = S) => validateCounts(input, s, phase);
   const code = (fn: () => unknown) => {
     try {
       fn();
@@ -132,11 +131,13 @@ describe("RSVP count validation", () => {
     expect(v({ status: "UNDECIDED", adults: 2 })).toEqual({ adults: null, children: null });
   });
 
-  it("confirmed needs at least one adult and respects the limit", () => {
+  it("confirmed needs at least one adult and allows 10 adults and 10 children", () => {
     expect(v({ status: "CONFIRMED", adults: 2, children: 2 })).toEqual({ adults: 2, children: 2 });
     expect(v({ status: "CONFIRMED", adults: 1 })).toEqual({ adults: 1, children: 0 });
     expect(code(() => v({ status: "CONFIRMED", adults: 0, children: 2 }))).toBe("need_adult");
-    expect(code(() => v({ status: "CONFIRMED", adults: 3, children: 2 }))).toBe("over_limit");
+    expect(v({ status: "CONFIRMED", adults: 10, children: 10 })).toEqual({ adults: 10, children: 10 });
+    expect(code(() => v({ status: "CONFIRMED", adults: 11 }))).toBe("too_many_adults");
+    expect(code(() => v({ status: "CONFIRMED", adults: 1, children: 11 }))).toBe("too_many_children");
     expect(code(() => v({ status: "CONFIRMED", adults: 1, children: 1 }, "RSVP", { ...S, childrenInvited: false }))).toBe("adults_only");
   });
 
@@ -145,10 +146,6 @@ describe("RSVP count validation", () => {
     expect(code(() => v({ status: "CONFIRMED", adults: null }))).toBe("need_adult");
   });
 
-  it("no individual limit falls back to the default", () => {
-    expect(partyLimit({ maxGuests: null })).toBe(DEFAULT_MAX_PARTY);
-    expect(partyLimit({ maxGuests: 0 })).toBe(DEFAULT_MAX_PARTY);
-  });
 
   it("schema rejects bad input and strips control characters", () => {
     expect(RsvpInputSchema.safeParse({ status: "MAYBE" }).success).toBe(false);

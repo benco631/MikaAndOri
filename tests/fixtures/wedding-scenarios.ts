@@ -51,7 +51,7 @@ export const SCENARIOS: Scenario[] = [
   { key: "summary_not_confirmed", steps: ["זוג ושני ילדים"], expected: { status: "PENDING" } },
   { key: "correction_in_summary", steps: ["זוג ושני ילדים", "בעצם רק ילד אחד", "כן"], expected: { status: "CONFIRMED", adults: 2, children: 1 } },
   { key: "edit_button", steps: ["זוג ושני ילדים", b(BUTTONS.CONFIRM_EDIT), "2", "בלי ילדים", "כן"], expected: { status: "CONFIRMED", adults: 2, children: 0 } },
-  { key: "over_max_then_ok", maxGuests: 2, steps: ["זוג ושני ילדים", "אנחנו שניים", "2", "כן"], expected: { status: "CONFIRMED", adults: 2, children: 0, attention: true } },
+  { key: "over_max_then_ok", maxGuests: 2, steps: ["אנחנו 25", "אנחנו שניים", "2", "כן"], expected: { status: "CONFIRMED", adults: 2, children: 0, attention: true } },
   { key: "question_first", steps: ["איפה האולם?", "מגיע לבד", "כן"], expected: { status: "CONFIRMED", adults: 1, children: 0 } },
   { key: "duplicate_webhook", steps: [{ duplicate: "מגיע לבד" }, { duplicate: "כן" }], expected: { status: "CONFIRMED", adults: 1, children: 0 } },
   { key: "opt_out", steps: ["תסירו אותי מהרשימה"], expected: { status: "PENDING", optedOut: true } },

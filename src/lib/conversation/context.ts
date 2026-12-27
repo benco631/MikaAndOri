@@ -26,7 +26,6 @@ export function guestContext(g: Guest): GuestContext {
     rsvpStatus: g.rsvpStatus,
     adults: g.adults,
     children: g.children,
-    maxGuests: g.maxGuests,
   };
 }
 

@@ -27,10 +27,11 @@ export const QUESTION_TEXT = {
 
 export const ALLERGY_MAX = 300;
 
-/** Party size bounds on the website (each guest's own limit can only lower them). */
+/** How many people one guest may confirm. The two numbers are independent of each other and the same for everyone. */
 export const MIN_ADULTS = 1;
 export const MAX_ADULTS = 10;
 export const MAX_CHILDREN = 10;
+export const MAX_PARTY = MAX_ADULTS + MAX_CHILDREN;
 
 /** The counted special meals, in the order they are shown. */
 export const MEALS = [
@@ -39,17 +40,6 @@ export const MEALS = [
   { choice: "kids", field: "kidsMeals", label: "ילדים" },
 ] as const;
 export type MealField = (typeof MEALS)[number]["field"];
-
-/**
- * How far each counter may go for a party with this capacity: adults 1–10, children 0–10,
- * and adults + children never above the guest's own limit.
- */
-export function partyBounds(limit: number, adults: number, children: number) {
-  return {
-    maxAdults: Math.max(MIN_ADULTS, Math.min(MAX_ADULTS, limit - children)),
-    maxChildren: Math.max(0, Math.min(MAX_CHILDREN, limit - adults)),
-  };
-}
 
 /**
  * The largest value one meal counter may take: the meals together never exceed the party,

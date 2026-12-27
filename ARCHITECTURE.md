@@ -23,7 +23,7 @@ admin ──► /rsvp/preview              sample guest (admin session only); ad
 **Submissions (`src/lib/rsvp/service.ts`).** Every rule the form shows is enforced again on the server:
 
 * Status is `CONFIRMED`, `DECLINED` or `UNDECIDED`.
-* For `CONFIRMED`: at least one adult, at most the guest's `maxGuests` (20 when unset), and no children when the event is adults only.
+* For `CONFIRMED`: 1–10 adults and 0–10 children (20 people together, the same for every guest; also enforced by database constraints), and no children when the event is adults only.
 * Declined means 0/0. Undecided stores no numbers.
 * Text fields are length-capped and stripped of control characters, and they are stored only when the admin enabled them.
 * Questionnaire (`src/lib/rsvp/questions.ts`, final phase, attending guests only). The same pure function validates in the browser and on the server:
@@ -134,7 +134,7 @@ Invariants:
 * **Confirmation only after the summary:** `rsvpStatus=CONFIRMED` is set only from `awaiting_confirmation` when the guest says yes.
 * **No guessing:** a total without a breakdown asks "מתוך N, כמה מבוגרים?". Children are derived only by arithmetic from stated values. Exception: when children are not invited, adults = total, and the guest still confirms the summary.
 * **Changes are safe:** a confirmed guest keeps their confirmed numbers until new numbers are confirmed.
-* **Limits:** over `maxGuests` or over 30 people → ask again and flag for the admin. Sums that don't match → ask again.
+* **Limits:** over 10 adults or 10 children → ask again and flag for the admin. Sums that don't match → ask again.
 * **Unclear replies:** a short clarification, re-asking the pending question. After 3 unclear replies the conversation escalates to a human, and the bot stops replying to unclear messages.
 * **Answered guests:** "thanks" gets no reply (avoids loops). Unrelated questions are forwarded to the couple once.
 

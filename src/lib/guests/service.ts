@@ -1,3 +1,4 @@
+import { MAX_ADULTS, MAX_CHILDREN, MAX_PARTY } from "../rsvp/questions";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "../db";
@@ -63,7 +64,7 @@ export const GuestCreateSchema = z.object({
   fullName: z.string().trim().min(1, "שם חובה").max(120),
   phone: z.string().trim().min(1, "טלפון חובה").max(30),
   group: z.string().trim().max(50).nullable().optional(),
-  maxGuests: z.number().int().min(1).max(50).nullable().optional(),
+  maxGuests: z.number().int().min(1).max(MAX_PARTY).nullable().optional(),
   notes: z.string().max(1000).nullable().optional(),
   consentGranted: z.boolean().optional(),
 });
@@ -92,7 +93,7 @@ export const GuestUpdateSchema = z.object({
   fullName: z.string().trim().min(1).max(120).optional(),
   phone: z.string().trim().max(30).optional(),
   group: z.string().trim().max(50).nullable().optional(),
-  maxGuests: z.number().int().min(1).max(50).nullable().optional(),
+  maxGuests: z.number().int().min(1).max(MAX_PARTY).nullable().optional(),
   notes: z.string().max(1000).nullable().optional(),
   consentStatus: z.enum(["UNKNOWN", "GRANTED", "OPTED_OUT"]).optional(),
   needsAttention: z.boolean().optional(),
@@ -142,6 +143,7 @@ export async function updateGuest(id: string, input: unknown) {
     if (status === "CONFIRMED") {
       if (adults === null || adults < 1) throw new HttpError(400, "באישור הגעה נדרש לפחות מבוגר אחד");
       children = children ?? 0;
+      if (adults > MAX_ADULTS || children > MAX_CHILDREN) throw new HttpError(400, `אפשר לאשר עד ${MAX_ADULTS} מבוגרים ו-${MAX_CHILDREN} ילדים`);
     } else if (status === "DECLINED") {
       adults = 0;
       children = 0;

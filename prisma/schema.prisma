@@ -86,6 +86,7 @@ model Guest {
   fullName          String
   phone             String        @unique // E.164
   group             String?
+  /// How many people were invited – planning information only, never limits an answer.
   maxGuests         Int?
   rsvpStatus        RsvpStatus    @default(PENDING)
   adults            Int?

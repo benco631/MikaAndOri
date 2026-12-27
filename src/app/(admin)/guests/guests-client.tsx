@@ -417,8 +417,8 @@ function AddGuestModal({ open, onClose, onCreated }: { open: boolean; onClose: (
           <Field label="קבוצה">
             <Input value={form.group} onChange={(e) => setForm({ ...form, group: e.target.value })} placeholder="משפחה / חברים / עבודה" />
           </Field>
-          <Field label="מקסימום מוזמנים (לא חובה)">
-            <Input type="number" min={1} max={50} value={form.maxGuests} onChange={(e) => setForm({ ...form, maxGuests: e.target.value })} />
+          <Field label="מספר מוזמנים (לא חובה)" hint="לתכנון בלבד – לא מגביל את אישור ההגעה">
+            <Input type="number" min={1} max={20} value={form.maxGuests} onChange={(e) => setForm({ ...form, maxGuests: e.target.value })} />
           </Field>
         </div>
         <Field label="הערות">

@@ -14,6 +14,7 @@
  *  - A guest who already confirmed keeps their confirmed numbers until the
  *    new numbers are confirmed.
  */
+import { MAX_ADULTS, MAX_CHILDREN, MAX_PARTY } from "../rsvp/questions";
 import { M } from "./messages";
 import {
   BUTTONS,
@@ -276,7 +277,7 @@ function resolveNumbers(
 
   if (p.total !== null) {
     if (p.total > MAX_REASONABLE_TOTAL) return tooMany(state, replies, done, flag);
-    if (guest.maxGuests !== null && p.total > guest.maxGuests) return overMax(state, replies, guest.maxGuests, p.total, done, flag);
+    if (p.total > MAX_PARTY) return overMax(state, replies, wedding, p.total, done, flag);
     if (p.adults !== null && p.children !== null && p.adults + p.children !== p.total) {
       state.stage = "awaiting_adults";
       state.pending = emptyPending();
@@ -326,7 +327,7 @@ function resolveNumbers(
 
   const total = p.adults + p.children;
   if (total > MAX_REASONABLE_TOTAL) return tooMany(state, replies, done, flag);
-  if (guest.maxGuests !== null && total > guest.maxGuests) return overMax(state, replies, guest.maxGuests, total, done, flag);
+  if (p.adults > MAX_ADULTS || p.children > MAX_CHILDREN) return overMax(state, replies, wedding, total, done, flag);
 
   state.stage = "awaiting_confirmation";
   state.pending = { adults: p.adults, children: p.children, total };
@@ -356,15 +357,15 @@ function confirm(
 function overMax(
   state: ConversationState,
   replies: Reply[],
-  max: number,
+  wedding: WeddingContext,
   requested: number,
   done: (e: string) => Decision,
   flag: (r: string) => void,
 ): Decision {
   state.stage = "awaiting_adults";
   state.pending = emptyPending();
-  replies.push(M.overMax(max));
-  flag(`ביקשו ${requested} מקומות, ההזמנה עבור ${max}`);
+  replies.push(M.overMax(MAX_ADULTS, wedding.childrenInvited ? MAX_CHILDREN : 0));
+  flag(`ביקשו ${requested} מקומות, מעל המקסימום לאישור`);
   return done("flow.over_max");
 }
 

@@ -48,7 +48,7 @@ describe("guest import", () => {
 
   it("rejects invalid max guests", async () => {
     const r = await importGuests([{ fullName: "x", phone: "0501234567", maxGuests: "abc" }]);
-    expect(r.errors[0].error).toContain("מקסימלי");
+    expect(r.errors[0].error).toContain("מספר מוזמנים לא תקין");
   });
 });
 

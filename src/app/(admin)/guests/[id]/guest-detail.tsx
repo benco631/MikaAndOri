@@ -348,14 +348,14 @@ function RsvpEditor({ guest, onSaved, onError }: { guest: Guest; onSaved: (g: Gu
         {status === "CONFIRMED" && (
           <div className="grid grid-cols-3 items-end gap-2">
             <Field label="מבוגרים">
-              <Input type="number" min={1} max={99} value={adults} onChange={(e) => setAdults(e.target.value)} data-testid="rsvp-adults" />
+              <Input type="number" min={1} max={10} value={adults} onChange={(e) => setAdults(e.target.value)} data-testid="rsvp-adults" />
             </Field>
             <Field label="ילדים">
-              <Input type="number" min={0} max={99} value={children} onChange={(e) => setChildren(e.target.value)} data-testid="rsvp-children" />
+              <Input type="number" min={0} max={10} value={children} onChange={(e) => setChildren(e.target.value)} data-testid="rsvp-children" />
             </Field>
             <div className="pb-2 text-sm">
               סה״כ: <b className="ltr-num">{total}</b>
-              {guest.maxGuests && total > guest.maxGuests && <div className="text-xs text-amber-700">מעל המקסימום ({guest.maxGuests})</div>}
+              {guest.maxGuests && total > guest.maxGuests && <div className="text-xs text-amber-700">מעל מספר המוזמנים ({guest.maxGuests})</div>}
             </div>
           </div>
         )}
@@ -400,8 +400,8 @@ function DetailsEditor({ guest, onSaved, onError }: { guest: Guest; onSaved: (g:
           <Field label="קבוצה">
             <Input value={f.group} onChange={(e) => setF({ ...f, group: e.target.value })} />
           </Field>
-          <Field label="מקסימום מוזמנים">
-            <Input type="number" min={1} max={50} value={f.maxGuests} onChange={(e) => setF({ ...f, maxGuests: e.target.value })} />
+          <Field label="מספר מוזמנים" hint="לתכנון בלבד – לא מגביל את אישור ההגעה">
+            <Input type="number" min={1} max={20} value={f.maxGuests} onChange={(e) => setF({ ...f, maxGuests: e.target.value })} />
           </Field>
         </div>
         <Field label="הסכמה לקבלת הודעות" hint="הזמנות ותזכורות נשלחות רק לאורחים שהסכימו. הסרה מכבדת בקשת אורח/ת.">

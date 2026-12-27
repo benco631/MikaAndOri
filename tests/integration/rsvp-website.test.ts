@@ -106,7 +106,7 @@ describe("submitting an RSVP", () => {
 
   it("server enforces limits, adults-only and the minimum adult", async () => {
     const g = await guestWithLink({ maxGuests: 2 });
-    expect(await errorCode(submitRsvp(g.rsvpToken, { status: "CONFIRMED", adults: 2, children: 1 }))).toBe("over_limit");
+    expect(await errorCode(submitRsvp(g.rsvpToken, { status: "CONFIRMED", adults: 11 }))).toBe("too_many_adults");
     expect(await errorCode(submitRsvp(g.rsvpToken, { status: "CONFIRMED", adults: 0, children: 1 }))).toBe("need_adult");
     expect(await errorCode(submitRsvp(g.rsvpToken, { status: "CONFIRMED", adults: 1000 }))).toBe("invalid_input");
     await setSettings({ childrenInvited: false });
@@ -248,7 +248,7 @@ describe("submission API", () => {
     expect((await submitRoute(req("f".repeat(64), ok), ctx("f".repeat(64)))).status).toBe(404);
     const over = await submitRoute(req(t, { status: "CONFIRMED", adults: 50 }), ctx(t));
     expect(over.status).toBe(400);
-    expect((await over.json()).code).toBe("over_limit");
+    expect((await over.json()).code).toBe("too_many_adults");
     expect((await prisma.guest.findUniqueOrThrow({ where: { id: g.id } })).rsvpStatus).toBe("PENDING");
   });
 

@@ -5,6 +5,7 @@
 import { test, expect, devices, type Page } from "@playwright/test";
 import "dotenv/config";
 import pg from "pg";
+import ExcelJS from "exceljs";
 import sharp from "sharp";
 
 test.describe.configure({ mode: "serial" });
@@ -164,16 +165,21 @@ test.describe("guest website – desktop", () => {
     await expect(page.getByTestId("diet-kids")).toHaveAttribute("aria-disabled", "true");
     await page.getByTestId("diet-kids").click({ force: true }); // a tap does nothing
     await expect(page.getByTestId("diet-kids")).toHaveAttribute("aria-checked", "false");
-    // The invitation's capacity (4) switches the plus buttons off
-    await page.getByTestId("adults-plus").click();
-    await page.getByTestId("children-plus").click();
-    await page.getByTestId("children-plus").click();
-    await expect(page.getByTestId("total")).toHaveText("4");
+    // Independent counters: 10 adults do not take room from the children (the invitation says 4)
+    for (let i = 0; i < 9; i++) await page.getByTestId("adults-plus").click();
+    await expect(page.getByTestId("adults-value")).toHaveText("10");
     await expect(page.getByTestId("adults-plus")).toBeDisabled();
-    await expect(page.getByTestId("children-plus")).toBeDisabled();
+    await expect(page.getByTestId("children-plus")).toBeEnabled();
     // The keyboard works on the value too
-    await page.getByTestId("children-value").press("ArrowDown");
+    await page.getByTestId("children-value").press("End");
+    await expect(page.getByTestId("children-value")).toHaveText("10");
+    await expect(page.getByTestId("children-plus")).toBeDisabled();
+    await expect(page.getByTestId("total")).toHaveText("20");
+    await page.getByTestId("children-value").press("Home");
+    await page.getByTestId("children-plus").click();
     await expect(page.getByTestId("children-value")).toHaveText("1");
+    await page.getByTestId("adults-value").press("Home");
+    await page.getByTestId("adults-plus").click();
     await page.getByTestId("adults-plus").click();
     await expect(page.getByTestId("adults-value")).toHaveText("3");
     await expect(page.getByTestId("total")).toHaveText("4");
@@ -380,13 +386,13 @@ test.describe("guest website – mobile", () => {
     await expect(page.getByTestId("countdown-seconds")).not.toHaveText("–");
     await noHorizontalOverflow(page);
     await page.getByTestId("choice-CONFIRMED").click();
-    // Capacity 3: two taps reach it, then both plus buttons switch off
-    await page.getByTestId("adults-plus").click();
-    await page.getByTestId("adults-plus").click();
-    await expect(page.getByTestId("total")).toHaveText("3");
-    await expect(page.getByTestId("adults-plus")).toBeDisabled();
-    await expect(page.getByTestId("children-plus")).toBeDisabled();
-    await expect(page.getByTestId("limit-note")).toContainText("3");
+    // The invitation says 3, but it no longer limits the answer
+    for (let i = 0; i < 3; i++) await page.getByTestId("adults-plus").click();
+    await page.getByTestId("children-plus").click();
+    await expect(page.getByTestId("total")).toHaveText("5");
+    await expect(page.getByTestId("adults-plus")).toBeEnabled();
+    await expect(page.getByTestId("children-plus")).toBeEnabled();
+    await expect(page.getByTestId("limit-note")).toContainText("עד 10 מבוגרים ו-10 ילדים");
     // Tap targets are at least 44px
     for (const id of ["adults-minus", "adults-plus", "children-plus"]) {
       const box = (await page.getByTestId(id).boundingBox())!;
@@ -654,4 +660,54 @@ test.describe("admin tools for the website", () => {
     // Restore the automatic hero for later runs
     await sql(`UPDATE "WeddingSettings" SET "heroPhotoId" = '' WHERE id = 1`);
   });
+});
+
+test("10 adults and 10 children: RSVP, dashboard and Excel (the invitation says 4)", async ({ page }) => {
+  const token = "e2eBigFamilyToken0123456789abcdefghijklmnopq";
+  await sql(
+    `INSERT INTO "Guest" (id, "fullName", phone, "consentStatus", "maxGuests", "rsvpToken", "updatedAt")
+     VALUES (gen_random_uuid()::text, 'משפחה גדולה', '+972541000009', 'GRANTED', 4, $1, now())`,
+    [token],
+  );
+  await login(page);
+  const stat = async (id: string) => Number(await page.getByTestId(id).innerText());
+  const before = { all: await stat("stat-confirmed"), adults: await stat("stat-adults"), children: await stat("stat-children") };
+
+  await page.context().clearCookies(); // answer as the guest, not as the admin
+  await page.goto(`/rsvp/${token}`);
+  await page.getByTestId("choice-CONFIRMED").click();
+  for (let i = 0; i < 9; i++) await page.getByTestId("adults-plus").click();
+  for (let i = 0; i < 10; i++) await page.getByTestId("children-plus").click();
+  await expect(page.getByTestId("total")).toHaveText("20");
+  // Meals: up to 10 children's meals, and 20 special meals together
+  await page.getByTestId("diet-kids").click();
+  await page.getByTestId("kids-meals-value").press("End");
+  await expect(page.getByTestId("kids-meals-value")).toHaveText("10");
+  await page.getByTestId("diet-vegan").click();
+  await page.getByTestId("vegan-meals-value").press("End");
+  await expect(page.getByTestId("vegan-meals-value")).toHaveText("10");
+  await expect(page.getByTestId("meals-total")).toContainText("20 מתוך 20");
+  await page.getByTestId("transport-no").click();
+  await page.getByTestId("submit").click();
+  await expect(page.getByTestId("confirmation")).toBeVisible();
+  await expect(page.getByTestId("answer-summary")).toContainText("סה״כ 20");
+
+  await login(page);
+  await expect(page.getByTestId("stat-confirmed")).toHaveText(String(before.all + 20));
+  await expect(page.getByTestId("stat-adults")).toHaveText(String(before.adults + 10));
+  await expect(page.getByTestId("stat-children")).toHaveText(String(before.children + 10));
+
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load((await (await page.request.get("/api/guests/export?format=xlsx")).body()) as unknown as ArrayBuffer);
+  const ws = wb.worksheets[0];
+  const header = (ws.getRow(1).values as unknown[]).map(String);
+  const find = (name: string) => {
+    let found: ExcelJS.Row | undefined;
+    ws.eachRow((r) => {
+      if (r.getCell(1).value === name) found = r;
+    });
+    return ["מבוגרים", "ילדים", "סה״כ", "מנות ילדים", "מנות טבעוניות"].map((h) => found?.getCell(header.indexOf(h)).value);
+  };
+  expect(find("משפחה גדולה")).toEqual([10, 10, 20, 10, 10]);
+  expect(find("סה״כ מאושרים").slice(0, 3)).toEqual([before.adults + 10, before.children + 10, before.all + 20]);
 });

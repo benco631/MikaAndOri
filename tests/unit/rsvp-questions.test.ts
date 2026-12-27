@@ -8,7 +8,7 @@ import { coupleNames, formatHebrewDate, type Settings } from "@/lib/settings";
 import { WEDDING_DETAILS, WEDDING_DISPLAY_NAME } from "@/lib/wedding-details";
 import { buildLinkPayload } from "@/lib/invitations";
 import { requirementStats } from "@/lib/stats";
-import { dietSummary, extrasErrors, fitMeals, mealMax, partyBounds, toggleDiet, validateExtras, DIET_LABEL, ExtrasError, type QuestionConfig } from "@/lib/rsvp/questions";
+import { dietSummary, extrasErrors, fitMeals, mealMax, toggleDiet, validateExtras, DIET_LABEL, ExtrasError, MAX_ADULTS, MAX_CHILDREN, MAX_PARTY, type QuestionConfig } from "@/lib/rsvp/questions";
 
 const SEC = 1000;
 const MIN = 60 * SEC;
@@ -171,10 +171,11 @@ describe("questionnaire rules", () => {
     expect(DIET_LABEL.kids).toBe("מנת ילדים (גילאי 3–10)");
   });
 
-  it("counter limits: adults 1–10, children 0–10, within the invitation; meals within the party", () => {
-    expect(partyBounds(20, 1, 0)).toEqual({ maxAdults: 10, maxChildren: 10 });
-    expect(partyBounds(4, 2, 1)).toEqual({ maxAdults: 3, maxChildren: 2 });
-    expect(partyBounds(1, 1, 0)).toEqual({ maxAdults: 1, maxChildren: 0 });
+  it("counter limits: 10 adults, 10 children, 20 together; meals within the party", () => {
+    expect([MAX_ADULTS, MAX_CHILDREN, MAX_PARTY]).toEqual([10, 10, 20]);
+    expect(mealMax("veganMeals", {}, 20, 10)).toBe(20);
+    expect(mealMax("kidsMeals", { veganMeals: 5 }, 20, 10)).toBe(10);
+    expect(mealMax("kidsMeals", { veganMeals: 15 }, 20, 10)).toBe(5);
     expect(mealMax("veganMeals", { vegetarianMeals: 1 }, 4, 0)).toBe(3);
     expect(mealMax("kidsMeals", { veganMeals: 1 }, 5, 2)).toBe(2);
     expect(mealMax("kidsMeals", { veganMeals: 4 }, 5, 2)).toBe(1); // never below 1 while selected

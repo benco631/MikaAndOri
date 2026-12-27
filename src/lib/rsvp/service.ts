@@ -20,9 +20,6 @@ import { parsePhotos, splitHero } from "../photos-shared";
 import { ALLERGY_MAX, EMPTY_EXTRAS, ExtrasError, MAX_ADULTS, MAX_CHILDREN, PICKUP_MAX, validateExtras, type Extras } from "./questions";
 import { buildIcs, googleCalendarUrl, navigationLinks, rsvpDeadlinePassed, weddingIsOver, weddingStart } from "./time";
 
-/** Upper bound when the guest has no individual limit. */
-export const DEFAULT_MAX_PARTY = 20;
-
 export type Phase = "RSVP" | "SAVE_THE_DATE";
 export type ClosedReason = "disabled" | "deadline" | "over" | null;
 
@@ -62,10 +59,6 @@ export class RsvpError extends Error {
   }
 }
 
-export function partyLimit(g: Pick<Guest, "maxGuests">): number {
-  return g.maxGuests && g.maxGuests > 0 ? g.maxGuests : DEFAULT_MAX_PARTY;
-}
-
 export function closedReason(s: Settings, phase: Phase, now = new Date()): ClosedReason {
   if (!s.publicRsvpEnabled) return "disabled";
   if (weddingIsOver(s.weddingDate, now)) return "over";
@@ -80,7 +73,6 @@ export function currentPhase(s: Settings): Phase {
 /** Validate numbers for a status. Returns the values to store. */
 export function validateCounts(
   input: Pick<RsvpInput, "status" | "adults" | "children">,
-  guest: Pick<Guest, "maxGuests">,
   s: Pick<Settings, "childrenInvited">,
   phase: Phase,
 ): { adults: number | null; children: number | null } {
@@ -93,10 +85,6 @@ export function validateCounts(
     throw new RsvpError(400, "יש לבחור לפחות מבוגר אחד (כולל את המוזמן/ת)", "need_adult");
   }
   if (!s.childrenInvited && children > 0) throw new RsvpError(400, "האירוע מיועד למבוגרים בלבד", "adults_only");
-  const limit = partyLimit(guest);
-  if (adults + children > limit) {
-    throw new RsvpError(400, `ההזמנה היא עבור עד ${limit} ${limit === 1 ? "אורח" : "אורחים"}`, "over_limit");
-  }
   if (adults > MAX_ADULTS) throw new RsvpError(400, `אפשר לאשר עד ${MAX_ADULTS} מבוגרים`, "too_many_adults");
   if (children > MAX_CHILDREN) throw new RsvpError(400, `אפשר לאשר עד ${MAX_CHILDREN} ילדים`, "too_many_children");
   return { adults, children };
@@ -113,7 +101,6 @@ function summaryText(status: string, adults: number | null, children: number | n
 export type PublicGuest = {
   firstName: string;
   fullName: string;
-  limit: number;
   status: "PENDING" | "CONFIRMED" | "DECLINED" | "UNDECIDED";
   adults: number | null;
   children: number | null;
@@ -126,7 +113,6 @@ export function publicGuest(g: Guest, phase: Phase): PublicGuest {
   return {
     firstName: stripEmoji(firstName(g.fullName)),
     fullName: stripEmoji(g.fullName),
-    limit: partyLimit(g),
     status: std ? g.stdStatus : g.rsvpStatus,
     adults: std ? g.stdAdults : g.adults,
     children: std ? g.stdChildren : g.children,
@@ -190,7 +176,7 @@ export type PublicView = ReturnType<typeof publicView>;
 
 /**
  * Apply a guest's submission. Throws RsvpError for anything the guest must fix or that is not
- * allowed (unknown/revoked link, closed, over the limit…).
+ * allowed (unknown/revoked link, closed, too many people…).
  */
 export async function submitRsvp(token: string, raw: unknown, now = new Date()): Promise<{ view: PublicView; duplicate: boolean }> {
   if (!isWellFormedToken(token)) throw new RsvpError(404, "הקישור אינו תקף", "invalid_link");
@@ -218,7 +204,7 @@ export async function submitRsvp(token: string, raw: unknown, now = new Date()):
       if (closed === "over") throw new RsvpError(403, "האירוע כבר התקיים", "over");
       if (closed === "deadline") throw new RsvpError(403, "המועד האחרון לאישור הגעה עבר. לשינויים פנו לזוג.", "deadline");
 
-      const { adults, children } = validateCounts(input, guest, s, phase);
+      const { adults, children } = validateCounts(input, s, phase);
       const message = s.askNotes ? input.message || null : null;
       // Dietary / transport questions belong to a confirmed final answer only. Not attending (or not
       // sure) clears them; questions the admin turned off keep whatever was stored before.

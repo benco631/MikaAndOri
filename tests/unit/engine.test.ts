@@ -17,7 +17,7 @@ const wedding: WeddingContext = {
 /** Drives a conversation through rules-NLU + engine, applying guest updates like the real processor. */
 function chat(opts: { wedding?: Partial<WeddingContext>; guest?: Partial<GuestContext>; state?: ConversationState } = {}) {
   const w = { ...wedding, ...opts.wedding };
-  const guest: GuestContext = { firstName: "דנה", rsvpStatus: "PENDING", adults: null, children: null, maxGuests: null, ...opts.guest };
+  const guest: GuestContext = { firstName: "דנה", rsvpStatus: "PENDING", adults: null, children: null, ...opts.guest };
   let state: ConversationState = opts.state ?? initialState();
   const log: Decision[] = [];
   const send = (msg: string | { button: string }) => {
@@ -185,17 +185,18 @@ describe("conversation engine – guard rails", () => {
     expect(fourth.replies).toHaveLength(0); // no more automated replies after escalation
   });
 
-  it("respects maxGuests", () => {
-    const c = chat({ guest: { maxGuests: 2 } });
-    const d = c.send("זוג ושני ילדים");
+  it("rejects more than 10 adults", () => {
+    const c = chat();
+    c.send("12 מבוגרים");
+    const d = c.send("בלי ילדים");
     expect(d.event).toBe("flow.over_max");
-    expect(d.attention).toContain("4");
+    expect(d.attention).toContain("12");
     expect(c.state.stage).toBe("awaiting_adults");
   });
 
-  it("rejects a stated total above maxGuests before asking for a breakdown", () => {
-    const c = chat({ guest: { maxGuests: 2 } });
-    const d = c.send("אנחנו שלושה");
+  it("rejects a stated total above 20 before asking for a breakdown", () => {
+    const c = chat();
+    const d = c.send("אנחנו 21");
     expect(d.event).toBe("flow.over_max");
     expect(c.state.stage).toBe("awaiting_adults");
   });
@@ -254,7 +255,7 @@ describe("conversation engine – guard rails", () => {
   it("decide() is pure – it does not mutate the given state", () => {
     const s = initialState();
     const snapshot = structuredClone(s);
-    decide(s, { firstName: "x", rsvpStatus: "PENDING", adults: null, children: null, maxGuests: null }, wedding, {
+    decide(s, { firstName: "x", rsvpStatus: "PENDING", adults: null, children: null }, wedding, {
       type: "text",
       interpretation: interpretWithRules("מגיע לבד"),
     });

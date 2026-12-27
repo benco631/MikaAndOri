@@ -30,6 +30,8 @@ import { countdownParts, msToNextTick } from "@/lib/rsvp/countdown";
 import {
   ALLERGY_MAX,
   DIET_OPTIONS,
+  MAX_ADULTS,
+  MAX_CHILDREN,
   MEALS,
   MIN_ADULTS,
   PICKUP_MAX,
@@ -37,7 +39,6 @@ import {
   dietSummary,
   fitMeals,
   mealMax,
-  partyBounds,
   toggleDiet,
   extrasErrors,
   type DietChoice,
@@ -675,14 +676,12 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
     setError("");
   };
 
-  const limit = guest.limit;
   const kids = w.childrenInvited ? f.children : 0;
   const total = (f.adults ?? 0) + kids;
   const attending = f.status === "CONFIRMED";
   const finalAnswer = attending && !std;
   const cfg = { askDietary: w.askDietary, dietaryRequired: w.dietaryRequired, askTransport: w.askTransport, transportRequired: w.transportRequired };
-  const childrenAllowed = w.childrenInvited && limit > 1;
-  const bounds = partyBounds(limit, f.adults ?? MIN_ADULTS, kids);
+  const childrenAllowed = w.childrenInvited;
   const mealCounts = { veganMeals: f.veganMeals, vegetarianMeals: f.vegetarianMeals, kidsMeals: f.kidsMeals };
   const specialMeals = MEALS.reduce((a, m) => a + (f.diet.includes(m.choice) ? (f[m.field] ?? 0) : 0), 0);
 
@@ -900,14 +899,14 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
               hint={std ? "הערכה בלבד" : "כולל אותך"}
               value={f.adults ?? MIN_ADULTS}
               min={MIN_ADULTS}
-              max={bounds.maxAdults}
+              max={MAX_ADULTS}
               onChange={(n) => setParty(n, f.children)}
               error={fieldErrors.adults}
             />
           </div>
           {childrenAllowed && (
             <div className="rsvp-field" data-field="children">
-              <Stepper id="children" icon="baby" label="ילדים" noun="ילדים" value={f.children} min={0} max={bounds.maxChildren} onChange={(n) => setParty(f.adults ?? MIN_ADULTS, n)} />
+              <Stepper id="children" icon="baby" label="ילדים" noun="ילדים" value={f.children} min={0} max={MAX_CHILDREN} onChange={(n) => setParty(f.adults ?? MIN_ADULTS, n)} />
             </div>
           )}
           <div className="rsvp-field flex flex-wrap items-center justify-between gap-x-4 gap-y-1 sm:col-span-2">
@@ -918,8 +917,7 @@ function RsvpForm({ view, token, mode }: { view: PublicView; token: string; mode
               </span>
             </span>
             <span className="text-sm text-[var(--ink-soft)]" data-testid="limit-note">
-              ההזמנה היא עבור עד {limit} {limit === 1 ? "אורח" : "אורחים"}
-              {!w.childrenInvited && " · האירוע מיועד למבוגרים בלבד"}
+              {childrenAllowed ? `אפשר לאשר עד ${MAX_ADULTS} מבוגרים ו-${MAX_CHILDREN} ילדים` : `אפשר לאשר עד ${MAX_ADULTS} מבוגרים · האירוע מיועד למבוגרים בלבד`}
             </span>
           </div>
 

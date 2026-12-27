@@ -5,6 +5,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { readFileSync } from "node:fs";
 import ExcelJS from "exceljs";
+import { updateGuest } from "@/lib/guests/service";
 import { prisma } from "@/lib/db";
 import { submitRsvp, publicView, RsvpError } from "@/lib/rsvp/service";
 import { getSettings } from "@/lib/settings";
@@ -71,13 +72,20 @@ describe("saving the questionnaire", () => {
     expect(await row(g.id)).toMatchObject({ dietChoices: [], kidsMeals: null });
   });
 
-  it("at most 10 adults and 10 children, and never above the invitation", async () => {
-    const big = await guest({ maxGuests: 30 });
+  it("at most 10 adults and 10 children, whatever number the invitation says", async () => {
+    const big = await guest({ maxGuests: 4 });
     expect(await code(submitRsvp(big.rsvpToken, { status: "CONFIRMED", adults: 11, needsTransport: false }))).toBe("too_many_adults");
     expect(await code(submitRsvp(big.rsvpToken, { status: "CONFIRMED", adults: 1, children: 11, needsTransport: false }))).toBe("too_many_children");
     expect(await code(submitRsvp(big.rsvpToken, { status: "CONFIRMED", adults: 10, children: 10, needsTransport: false }))).toBe("ok");
-    const small = await guest({ maxGuests: 3 });
-    expect(await code(submitRsvp(small.rsvpToken, { status: "CONFIRMED", adults: 2, children: 2, needsTransport: false }))).toBe("over_limit");
+    expect(await row(big.id)).toMatchObject({ adults: 10, children: 10, totalAttendees: 20, maxGuests: 4 });
+    // Meals follow the 20 people: children's meals up to the 10 children
+    const meals = { status: "CONFIRMED", adults: 10, children: 10, needsTransport: false, dietChoices: ["vegan", "kids"] };
+    expect(await code(submitRsvp(big.rsvpToken, { ...meals, veganMeals: 10, kidsMeals: 11 }))).toBe("kidsMeals_invalid");
+    expect(await code(submitRsvp(big.rsvpToken, { ...meals, veganMeals: 11, kidsMeals: 10 }))).toBe("meals_over_total");
+    expect(await code(submitRsvp(big.rsvpToken, { ...meals, veganMeals: 10, kidsMeals: 10 }))).toBe("ok");
+    // The database refuses larger numbers from any path
+    await expect(prisma.guest.update({ where: { id: big.id }, data: { adults: 11, totalAttendees: 21 } })).rejects.toThrow();
+    await expect(updateGuest(big.id, { rsvpStatus: "CONFIRMED", adults: 11, children: 0 })).rejects.toThrow("10");
   });
 
   it("conditional mandatory fields are enforced by the server", async () => {

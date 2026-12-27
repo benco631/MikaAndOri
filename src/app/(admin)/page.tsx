@@ -66,7 +66,7 @@ export default async function Dashboard() {
         <Stat label="ילדים מאושרים" value={s.confirmedChildren} tone="green" testId="stat-children" />
         <Stat label="אחוז מענה" value={`${s.responseRate}%`} sub="מתוך מי שקיבלו הזמנה" />
         <Stat label="אנשי קשר" value={s.totalContacts} sub={`${s.notInvited} טרם הוזמנו`} href="/guests" testId="stat-contacts" />
-        <Stat label="קיבולת מוזמנים" value={s.capacityKnownFor ? s.invitedCapacity : "—"} sub={s.capacityKnownFor ? `ידוע עבור ${s.capacityKnownFor} אנשי קשר` : "לא הוזנו מקסימום מוזמנים"} />
+        <Stat label="קיבולת מוזמנים" value={s.capacityKnownFor ? s.invitedCapacity : "—"} sub={s.capacityKnownFor ? `ידוע עבור ${s.capacityKnownFor} אנשי קשר` : "לא הוזן מספר מוזמנים"} />
         <Stat label="לא מגיעים" value={s.declined} tone="red" href="/guests?status=DECLINED" testId="stat-declined" />
         <Stat label="לא בטוחים" value={s.undecided} tone="amber" href="/guests?status=UNDECIDED" />
         <Stat label="ממתינים לתשובה" value={s.awaitingResponse} href="/guests?status=AWAITING" />

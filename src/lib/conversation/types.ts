@@ -79,7 +79,6 @@ export type GuestContext = {
   rsvpStatus: "PENDING" | "CONFIRMED" | "DECLINED" | "UNDECIDED";
   adults: number | null;
   children: number | null;
-  maxGuests: number | null;
 };
 
 /** Everything the engine needs to know about the wedding. */

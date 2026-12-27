@@ -121,10 +121,10 @@ export const M = {
     return { kind: "text", text: "צריך לפחות מבוגר אחד 🙂 כמה מבוגרים יגיעו, כולל אותך?" };
   },
 
-  overMax(max: number): Reply {
+  overMax(maxAdults: number, maxChildren: number): Reply {
     return {
       kind: "text",
-      text: `שימו לב, ההזמנה היא עבור עד ${max} ${max === 1 ? "אורח" : "אורחים"}. כמה מבוגרים יגיעו, כולל אותך? (אם יש צורך בשינוי – נעביר לזוג לבדיקה)`,
+      text: `שימו לב, אפשר לאשר עד ${maxAdults} מבוגרים${maxChildren ? ` ו-${maxChildren} ילדים` : ""}. כמה מבוגרים יגיעו, כולל אותך? (אם יש צורך בשינוי – נעביר לזוג לבדיקה)`,
     };
   },
 

@@ -35,7 +35,7 @@ const COLUMNS: { header: string; value: (g: Guest) => string | number }[] = [
   { header: "שם מלא", value: (g) => g.fullName },
   { header: "טלפון", value: (g) => formatPhoneDisplay(g.phone) },
   { header: "קבוצה", value: (g) => g.group ?? "" },
-  { header: "מקסימום מוזמנים", value: (g) => g.maxGuests ?? "" },
+  { header: "מספר מוזמנים", value: (g) => g.maxGuests ?? "" },
   { header: "סטטוס", value: (g) => RSVP_LABELS[g.rsvpStatus] },
   { header: "מבוגרים", value: (g) => g.adults ?? "" },
   { header: "ילדים", value: (g) => g.children ?? "" },

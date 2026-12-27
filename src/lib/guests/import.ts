@@ -1,3 +1,4 @@
+import { MAX_PARTY } from "../rsvp/questions";
 import Papa from "papaparse";
 import ExcelJS from "exceljs";
 import { z } from "zod";
@@ -142,8 +143,8 @@ export async function importGuests(rows: RawGuestRow[], options: Partial<ImportO
     let maxGuests: number | null = null;
     if (r.maxGuests !== undefined && String(r.maxGuests).trim() !== "") {
       const n = Number(String(r.maxGuests).trim());
-      if (!Number.isInteger(n) || n < 1 || n > 50) {
-        report.errors.push({ row: rowNo, error: "מספר מוזמנים מקסימלי לא תקין" });
+      if (!Number.isInteger(n) || n < 1 || n > MAX_PARTY) {
+        report.errors.push({ row: rowNo, error: `מספר מוזמנים לא תקין (1–${MAX_PARTY})` });
         continue;
       }
       maxGuests = n;

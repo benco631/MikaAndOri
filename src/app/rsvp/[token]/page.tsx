@@ -26,7 +26,7 @@ export async function generateMetadata(): Promise<Metadata> {
 function previewGuest(): Guest {
   return {
     fullName: "אורח/ת לדוגמה",
-    maxGuests: 4,
+    maxGuests: null,
     rsvpStatus: "PENDING",
     adults: null,
     children: null,
