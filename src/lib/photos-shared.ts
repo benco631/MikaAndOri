@@ -57,6 +57,21 @@ export function fallbackSrc(p: Pick<Photo, "id" | "widths">, max = 1200): string
   return photoUrl(p.id, fit.length ? fit[fit.length - 1] : p.widths[0], "webp");
 }
 
+/**
+ * `sizes` for the full-width hero. The photo covers a box that is usually taller than the photo at
+ * screen width, so it is drawn wider than the screen (much wider on phones). Asking for "100vw" would
+ * fetch a version too small and look blurry. The heights match .rsvp-hero in globals.css.
+ */
+export function heroSizes(p: Pick<Photo, "width" | "height">): string {
+  const ratio = (p.width / p.height).toFixed(4);
+  return `(min-width: 768px) max(100vw, calc(max(620px, min(92vh, 980px)) * ${ratio})), max(100vw, calc(clamp(560px, 82vh, 780px) * ${ratio}))`;
+}
+
+/** `sizes` for the lightbox, where the whole photo fits within 94vw × 80vh. */
+export function lightboxSizes(p: Pick<Photo, "width" | "height">): string {
+  return `min(94vw, calc(80vh * ${(p.width / p.height).toFixed(4)}))`;
+}
+
 export const isLandscape = (p: Pick<Photo, "width" | "height">) => p.width > p.height;
 
 /**

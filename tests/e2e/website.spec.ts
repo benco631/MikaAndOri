@@ -339,6 +339,10 @@ test.describe("guest website – desktop", () => {
     await expect(box).toBeVisible();
     await expect(page.getByTestId("lightbox-counter")).toHaveText("1 / 2");
     await expect(page.getByTestId("lightbox-close")).toBeFocused();
+    // The next photo is fetched ahead in the format that will be shown, never a second time as WebP
+    await expect.poll(() => box.locator("[hidden] img").first().evaluate((i: HTMLImageElement) => i.currentSrc)).toMatch(/\.avif$/);
+    const webp = await page.evaluate(() => performance.getEntriesByType("resource").filter((r) => r.name.endsWith(".webp")).length);
+    expect(webp).toBe(0);
     await page.getByTestId("lightbox-next").click();
     await expect(page.getByTestId("lightbox-counter")).toHaveText("2 / 2");
     await expect(page.getByTestId("lightbox-image")).toHaveAttribute("alt", "landscape");
@@ -428,6 +432,30 @@ test.describe("guest website – mobile", () => {
     const date = await page.getByTestId("hero-date").boundingBox();
     const heroBox = await page.getByTestId("section-hero").boundingBox();
     expect(date!.y + date!.height).toBeLessThan(heroBox!.y + heroBox!.height * 0.45);
+    // Sharp on phones: the hero is drawn wider than the screen, so a larger version is requested
+    const sharpness = await page.getByTestId("hero-photo").evaluate((i: HTMLImageElement) => {
+      const drawn = Math.max(i.clientWidth, (i.clientHeight * Number(i.getAttribute("width"))) / Number(i.getAttribute("height")));
+      const file = Number(/-(\d+)\.\w+$/.exec(i.currentSrc)![1]);
+      return file / Math.min(drawn * devicePixelRatio, Number(i.getAttribute("width")));
+    });
+    expect(sharpness).toBeGreaterThanOrEqual(1);
+    // Botanical decorations never cover text
+    const overlaps = await page.evaluate(() => {
+      const hit = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const textRect = (el: Element) => {
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        return r.getBoundingClientRect();
+      };
+      const pairs: [string, string][] = [
+        ["deco-countdown", "#countdown-title"],
+        ["deco-countdown", '[data-testid="countdown"]'],
+        ["deco-rsvp", '[data-testid="greeting"]'],
+        ["deco-rsvp", "#rsvp-title"],
+      ];
+      return pairs.filter(([d, t]) => hit(document.querySelector(`[data-testid="${d}"]`)!.getBoundingClientRect(), textRect(document.querySelector(t)!))).map((p) => p.join(" over "));
+    });
+    expect(overlaps).toEqual([]);
     const track = page.getByTestId("gallery");
     await track.scrollIntoViewIfNeeded();
     const { scroll, client, snap } = await track.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth, snap: getComputedStyle(el).scrollSnapType }));

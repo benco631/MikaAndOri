@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { ChevronLeft, ChevronRight, Expand, X } from "lucide-react";
-import { fallbackSrc, srcSet, type Photo } from "@/lib/photos-shared";
+import { fallbackSrc, lightboxSizes, srcSet, type Photo } from "@/lib/photos-shared";
 
 /**
  * A responsive photograph: AVIF first, WebP otherwise, several widths, intrinsic size given so the
@@ -15,6 +15,7 @@ export function Picture({
   imgClassName = "",
   style,
   eager = false,
+  priority = "high",
   testId,
 }: {
   photo: Photo;
@@ -23,6 +24,8 @@ export function Picture({
   imgClassName?: string;
   style?: CSSProperties;
   eager?: boolean;
+  /** Fetch priority of an eager photo. */
+  priority?: "high" | "low";
   testId?: string;
 }) {
   const [loaded, setLoaded] = useState(false);
@@ -43,7 +46,7 @@ export function Picture({
         height={photo.height}
         loading={eager ? "eager" : "lazy"}
         decoding="async"
-        fetchPriority={eager ? "high" : "auto"}
+        fetchPriority={eager ? priority : "auto"}
         onLoad={() => setLoaded(true)}
         className={`rsvp-photo ${loaded ? "is-loaded" : ""} ${imgClassName}`}
         style={{ backgroundImage: `url("${photo.placeholder}")`, ...style }}
@@ -189,13 +192,9 @@ function Lightbox({ photos, index, onIndex, onClose }: { photos: Photo[]; index:
     return () => document.removeEventListener("keydown", onKey);
   }, [next, prev, onClose]);
 
-  // Warm the neighbours so arrows feel instant.
-  useEffect(() => {
-    for (const p of [photos[(index + 1) % n], photos[(index - 1 + n) % n]]) {
-      const img = new Image();
-      img.src = fallbackSrc(p, 1920);
-    }
-  }, [index, n, photos]);
+  // Warm the neighbours so arrows feel instant (rendered hidden, below, so the browser picks the
+  // same format and size it will show).
+  const neighbours = [...new Set([(index + 1) % n, (index - 1 + n) % n])].filter((i) => i !== index).map((i) => photos[i]);
 
   return (
     <div
@@ -227,9 +226,14 @@ function Lightbox({ photos, index, onIndex, onClose }: { photos: Photo[]; index:
         </button>
       </div>
       <figure key={photo.id} className="rsvp-lightbox-figure" onClick={(e) => e.target === e.currentTarget && onClose()}>
-        <Picture photo={photo} sizes="100vw" eager imgClassName="rsvp-lightbox-img" testId="lightbox-image" />
+        <Picture photo={photo} sizes={lightboxSizes(photo)} eager imgClassName="rsvp-lightbox-img" testId="lightbox-image" />
         {photo.alt && <figcaption className="mt-3 text-center text-sm text-[#efe6d6]">{photo.alt}</figcaption>}
       </figure>
+      <div hidden aria-hidden>
+        {neighbours.map((p) => (
+          <Picture key={p.id} photo={p} sizes={lightboxSizes(p)} eager priority="low" />
+        ))}
+      </div>
       {n > 1 && (
         <>
           <button type="button" className="rsvp-lightbox-btn rsvp-lightbox-prev" onClick={prev} aria-label="התמונה הקודמת" data-testid="lightbox-prev">

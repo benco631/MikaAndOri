@@ -25,6 +25,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { PublicGuest, PublicView } from "@/lib/rsvp/service";
+import { heroSizes } from "@/lib/photos-shared";
 import { countdownParts, msToNextTick } from "@/lib/rsvp/countdown";
 import {
   ALLERGY_MAX,
@@ -372,9 +373,9 @@ function LinedTitle({ id, title }: { id: string; title: string }) {
   );
 }
 
-function LavenderBunch({ className = "" }: { className?: string }) {
+function LavenderBunch({ className = "", testId }: { className?: string; testId?: string }) {
   return (
-    <div className={`pointer-events-none flex items-end ${className}`} aria-hidden>
+    <div className={`pointer-events-none flex items-end ${className}`} aria-hidden data-testid={testId}>
       <LavenderSprig className="h-full w-auto -rotate-12" />
       <LavenderSprig flip className="-ms-3 h-[85%] w-auto rotate-6" />
       <LavenderSprig className="-ms-3 h-[70%] w-auto rotate-[18deg]" />
@@ -419,7 +420,7 @@ export function RsvpSite({ view, token, mode }: { view: PublicView; token: strin
       </h1>
       <p className="rsvp-fade rsvp-delay-1 mt-1 font-display text-[1.6rem] sm:text-[2.1rem]">{subtitle}</p>
       {w.dateShort && (
-        <p className="rsvp-fade rsvp-delay-2 rsvp-hero-date mt-3 font-display text-xl tracking-[0.12em] sm:text-2xl" data-testid="hero-date">
+        <p className="rsvp-fade rsvp-delay-2 rsvp-hero-date mt-3 font-display text-2xl tracking-[0.12em]" data-testid="hero-date">
           <span aria-hidden className="rsvp-hero-line" />
           <span style={{ direction: "ltr", unicodeBidi: "isolate" }}>{w.dateShort}</span>
           <span aria-hidden className="rsvp-hero-line" />
@@ -445,7 +446,7 @@ export function RsvpSite({ view, token, mode }: { view: PublicView; token: strin
           {hero ? (
             <Picture
               photo={hero}
-              sizes="100vw"
+              sizes={heroSizes(hero)}
               eager
               className="absolute inset-0"
               imgClassName="rsvp-hero-img h-full w-full object-cover"
@@ -485,7 +486,7 @@ export function RsvpSite({ view, token, mode }: { view: PublicView; token: strin
 
       {/* 3. Countdown */}
       <section className="relative px-4 pt-4" data-section="countdown" data-testid="section-countdown" aria-labelledby="countdown-title">
-        <OliveBranch flip className="pointer-events-none absolute -left-6 top-10 w-32 rotate-[-28deg] opacity-90 sm:left-[4%] sm:w-48" />
+        <OliveBranch flip className="pointer-events-none absolute -left-6 top-1 w-24 rotate-[-28deg] opacity-90 sm:left-2 sm:w-32 lg:left-[4%] lg:top-10 lg:w-48" testId="deco-countdown" />
         {w.showCountdown && w.startsAt && (
           <>
             <h2 id="countdown-title" className="text-center font-display text-[1.6rem] font-semibold text-[var(--primary)] sm:text-[2rem]">
@@ -501,8 +502,8 @@ export function RsvpSite({ view, token, mode }: { view: PublicView; token: strin
       {/* 4. RSVP questionnaire in a soft pistachio panel */}
       <section id="rsvp" className="relative mx-auto mt-10 max-w-3xl px-3 sm:px-6" data-section="rsvp" data-testid="section-rsvp" aria-labelledby="rsvp-title">
         <div className="rsvp-panel">
-          <LavenderBunch className="absolute -right-3 top-6 h-32 sm:-right-10 sm:h-44" />
-          <OliveBranch flip className="pointer-events-none absolute -right-8 top-36 w-28 rotate-[62deg] sm:-right-14 sm:top-48 sm:w-36" />
+          <LavenderBunch className="absolute -right-2 top-3 h-20 sm:-right-10 sm:top-6 sm:h-44" testId="deco-rsvp" />
+          <OliveBranch flip className="pointer-events-none absolute hidden rotate-[62deg] sm:-right-14 sm:top-48 sm:block sm:w-36" />
           <div className="relative">
             <p className="text-center text-[1.05rem] text-[var(--primary-ink)]" data-testid="greeting">
               {w.greeting}
@@ -532,8 +533,8 @@ export function RsvpSite({ view, token, mode }: { view: PublicView; token: strin
           פרטים חשובים
         </h2>
         <div className="rsvp-details-band">
-          <OliveBranch className="pointer-events-none absolute -right-6 top-1/2 w-28 -translate-y-1/2 rotate-[70deg] opacity-90 sm:right-2 sm:w-40" />
-          <OliveBranch flip className="pointer-events-none absolute -left-6 top-1/2 w-28 -translate-y-1/2 rotate-[-70deg] opacity-90 sm:left-2 sm:w-40" />
+          <OliveBranch className="pointer-events-none absolute right-2 top-1/2 hidden w-40 -translate-y-1/2 rotate-[70deg] opacity-90 lg:block" />
+          <OliveBranch flip className="pointer-events-none absolute left-2 top-1/2 hidden w-40 -translate-y-1/2 rotate-[-70deg] opacity-90 lg:block" />
           <dl className="relative mx-auto grid max-w-3xl grid-cols-3">
             <DetailItem icon="clock" term="שעת קבלת פנים">
               {w.time ? (

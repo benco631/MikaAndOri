@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 import { processPhoto, removePhotoFiles, PHOTO_FILE_RE } from "@/lib/photos";
-import { fallbackSrc, parsePhotos, reorder, splitHero, srcSet, widthsFor, type Photo } from "@/lib/photos-shared";
+import { fallbackSrc, heroSizes, lightboxSizes, parsePhotos, reorder, splitHero, srcSet, widthsFor, type Photo } from "@/lib/photos-shared";
 import { publicView } from "@/lib/rsvp/service";
 import type { Settings } from "@/lib/settings";
 import type { Guest } from "@/generated/prisma/client";
@@ -150,5 +150,17 @@ describe("public view", () => {
     const w = publicView(guest, { ...settings, photos: [] } as Settings).wedding;
     expect(w.heroPhoto).toBeNull();
     expect(w.gallery).toEqual([]);
+  });
+});
+
+describe("sizes hints", () => {
+  it("asks for the width the hero is really drawn at, not the screen width", () => {
+    const s = heroSizes({ width: 2560, height: 1920 });
+    expect(s).toContain("(min-width: 768px)");
+    expect(s).toContain("clamp(560px, 82vh, 780px) * 1.3333");
+    expect(s.match(/max\(100vw/g)).toHaveLength(2); // never less than the screen
+  });
+  it("limits the lightbox by height for portrait photos", () => {
+    expect(lightboxSizes({ width: 1920, height: 2560 })).toBe("min(94vw, calc(80vh * 0.7500))");
   });
 });

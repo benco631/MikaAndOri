@@ -17,9 +17,9 @@ const NODES: [number, number, number][] = [
   [205, 22, -9],
 ];
 
-export function OliveBranch({ className = "", flip = false }: { className?: string; flip?: boolean }) {
+export function OliveBranch({ className = "", flip = false, testId }: { className?: string; flip?: boolean; testId?: string }) {
   return (
-    <svg viewBox="0 0 248 80" className={className} aria-hidden focusable="false" style={flip ? { transform: "scaleX(-1)" } : undefined}>
+    <svg viewBox="0 0 248 80" className={className} aria-hidden focusable="false" data-testid={testId} style={flip ? { transform: "scaleX(-1)" } : undefined}>
       <path d={STEM} fill="none" stroke="var(--olive-stem)" strokeWidth="1.4" strokeLinecap="round" />
       {NODES.map(([x, y, a], i) => (
         <g key={i}>

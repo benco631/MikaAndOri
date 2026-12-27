@@ -193,7 +193,7 @@ body {
 .rsvp-hero-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to bottom, rgb(30 22 12 / 0.42) 0%, rgb(30 22 12 / 0.22) 24%, rgb(30 22 12 / 0) 40%);
+  background: linear-gradient(to bottom, rgb(30 22 12 / 0.5) 0%, rgb(30 22 12 / 0.44) 24%, rgb(30 22 12 / 0.3) 36%, rgb(30 22 12 / 0) 54%);
 }
 .rsvp-hero-text {
   position: absolute;
@@ -207,7 +207,7 @@ body {
   /* On wide screens the title scales with the viewport height, so short laptop
      screens still fit the title and the couple's faces one above the other. */
   .rsvp-hero-text {
-    top: clamp(1.25rem, 4.5vh, 3.5rem);
+    top: clamp(1rem, 2.2vh, 2.5rem);
   }
   .rsvp-hero-text > svg:first-child {
     width: clamp(5.5rem, 13vh, 9rem);
@@ -219,7 +219,7 @@ body {
     font-size: clamp(1.45rem, 3.4vh, 2.4rem);
   }
   .rsvp-hero-text .rsvp-hero-date {
-    font-size: clamp(1.2rem, 2.5vh, 1.6rem);
+    font-size: clamp(1.5rem, 2.5vh, 1.7rem);
   }
 }
 .rsvp-hero-names {

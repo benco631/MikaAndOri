@@ -3,7 +3,7 @@
  * "תמונות" page: metadata-free AVIF/WebP web versions, the original kept privately).
  *
  *   npm run photos:import -- <folder>                 # every JPG/PNG/WebP/AVIF in the folder, by name
- *   npm run photos:import -- <manifest.json>          # [{ "file", "alt", "focusX", "focusY", "hero" }], in gallery order
+ *   npm run photos:import -- <manifest.json>          # [{ "file", "alt", "focusX", "focusY", "desktopFocusX", "desktopFocusY", "hero" }], in gallery order
  *   add --replace to remove the photos that are currently on the site first
  *
  * Photographs are personal: keep the folder out of Git (data/ is ignored).
@@ -15,7 +15,7 @@ import { prisma } from "../src/lib/db";
 import { listPhotos, processPhoto, removePhotoFiles, savePhotos } from "../src/lib/photos";
 import type { Photo } from "../src/lib/photos-shared";
 
-type Entry = { file: string; alt?: string; focusX?: number; focusY?: number; hero?: boolean };
+type Entry = { file: string; alt?: string; focusX?: number; focusY?: number; desktopFocusX?: number; desktopFocusY?: number; hero?: boolean };
 
 async function entries(src: string): Promise<Entry[]> {
   if ((await stat(src)).isDirectory()) {
@@ -35,7 +35,9 @@ async function main() {
   let hero = "";
   for (const e of await entries(src)) {
     const p = await processPhoto(await readFile(e.file), { alt: e.alt });
-    const photo = { ...p, focusX: e.focusX ?? 50, focusY: e.focusY ?? 50 };
+    const photo: Photo = { ...p, focusX: e.focusX ?? 50, focusY: e.focusY ?? 50 };
+    if (e.desktopFocusX !== undefined) photo.desktopFocusX = e.desktopFocusX;
+    if (e.desktopFocusY !== undefined) photo.desktopFocusY = e.desktopFocusY;
     added.push(photo);
     if (e.hero) hero = photo.id;
     console.log(`+ ${path.basename(e.file)} → ${photo.width}×${photo.height}, ${photo.widths.join("/")}px`);
